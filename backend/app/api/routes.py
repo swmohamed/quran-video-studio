@@ -169,6 +169,7 @@ def background_sets(req: BackgroundSetRequest) -> dict:
             req.useAi,
             req.categories,
             req.traits,
+            req.platform,
         )
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc

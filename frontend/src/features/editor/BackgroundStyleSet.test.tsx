@@ -11,6 +11,7 @@ it("ignores recommendations from an earlier style request", async () => {
   const replies: ((result: BackgroundSetResult) => void)[] = [];
   vi.spyOn(api, "backgroundSet").mockImplementation(() => new Promise((resolve) => replies.push(resolve)));
   render(<BackgroundStyleSet platform="tiktok" audioDuration={17} onAdd={vi.fn()} onAddAll={vi.fn()} onManualSearch={vi.fn()} />);
+  expect(screen.getByText(/خلفيات عمودية هادئة/)).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Find 3 videos" }));
   fireEvent.click(screen.getByRole("radio", { name: "Symbolic" }));
   fireEvent.click(screen.getByRole("button", { name: "Find 3 videos" }));

@@ -25,6 +25,8 @@ Runs entirely on your machine. No accounts, no watermarks.
 - **Background discovery** — get a coordinated Recommended set, preview every
   video before adding it, browse stock videos/photos from Pexels and Pixabay
   (your own API keys), upload media, and search/filter a growing local library.
+  TikTok vertical recommendations favor calm portrait clips and clean room for
+  Quran text instead of wide landscape searches.
 - **Bilingual Surah search** — find a Surah by Arabic name, English name, or
   number. For example: `الفجر`, `Al-Fajr`, `89`, `٨٩` and `۸۹` all find Al-Fajr.
 - **QCF page fonts in preview** — the live stage can show the same Quran.com

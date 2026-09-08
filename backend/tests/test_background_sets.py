@@ -83,6 +83,13 @@ check(
 )
 check("no ayah words in queries", all("ayah" not in q and "quran" not in q for q in rain["queries"]))
 
+print("== TikTok portrait recommendations ==")
+tiktok = build_plan("nature", ["ocean"], ["calm_symbolic"])
+from app.services.background_sets import _tiktok_vertical_query
+vertical_queries = [_tiktok_vertical_query(q) for q in tiktok["queries"]]
+check("vertical cue added", all(q.startswith("vertical ") for q in vertical_queries), str(vertical_queries))
+check("wide landscape words removed", all("landscape" not in q and "wide" not in q for q in vertical_queries), str(vertical_queries))
+
 print("== search again stays in the same categories ==")
 a = pick_pack("nature", 0)
 b = pick_pack("nature", 1)
@@ -135,7 +142,7 @@ _real_pick = setsvc._pick_for_query
 _calls: list[str] = []
 
 
-def _fake_pick(query, style, orientation, need_dur, exclude, picked_blobs, categories=None, traits=None):
+def _fake_pick(query, style, orientation, need_dur, exclude, picked_blobs, categories=None, traits=None, strict_orientation=False):
     _calls.append(query)
     return {
         "provider": "pexels",
@@ -159,6 +166,13 @@ try:
     check("source style without AI", result["source"] == "style")
     check("queries are mountain fog set", all("mountain" in q or "fog" in q or "mist" in q or "valley" in q for q in result["queries"]), str(result["queries"]))
     check("categories echoed", result["categories"] == ["mountains", "fog"])
+
+    tiktok_result = suggest_background_set(
+        "nature", "portrait", 33.0, [], None, None, 0, False,
+        ["mountains", "fog"], ["calm_symbolic", *setsvc.DEFAULT_TRAITS], "tiktok",
+    )
+    check("TikTok result uses portrait query wording", all(q.startswith("vertical ") for q in tiktok_result["queries"]), str(tiktok_result["queries"]))
+    check("TikTok result explains its framing", "TikTok-ready" in tiktok_result["note"])
 
     one = suggest_background_set(
         "nature", "portrait", 33.0, ["pexels:v1"], 1, "mountains+fog", 0, False, None, list(setsvc.DEFAULT_TRAITS),

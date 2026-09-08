@@ -134,6 +134,13 @@ export function BackgroundStyleSet({
   const requestId = useRef(0);
   const [rotate, setRotate] = useState(0);
   const useAi = aiOn && hasKey;
+  const isTikTokVertical = platform === "tiktok";
+
+  useEffect(() => {
+    if (isTikTokVertical) {
+      setTraits((current) => current.includes("calm_symbolic") ? current : ["calm_symbolic", ...current]);
+    }
+  }, [isTikTokVertical]);
 
   const changeStyle = (next: BackgroundStyle) => {
     setStyle(next);
@@ -225,6 +232,12 @@ export function BackgroundStyleSet({
           Find a coordinated set, preview each clip, then choose what to use.
         </p>
       </div>
+      {isTikTokVertical ? (
+        <p className="rounded-xs border border-gold/25 bg-gold/8 px-2.5 py-2 text-[12px] leading-snug text-ink-2">
+          <b className="font-medium text-gold">TikTok-ready · خلفيات عمودية هادئة</b><br />
+          Portrait clips, calm motion, and clear space around the verse are preferred. Keep text inside the Preview safe zones.
+        </p>
+      ) : null}
       <Segmented
         ariaLabel="Main style"
         value={style}

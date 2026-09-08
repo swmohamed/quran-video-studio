@@ -28,6 +28,21 @@ MOODY = ("moody", "dark", "fog", "mist", "night", "silhouette", "overcast")
 _WORD_RE = re.compile(r"[a-z']+")
 
 
+def _tiktok_vertical_query(query: str) -> str:
+    """Keep a stock query semantically useful while steering TikTok sets upright.
+
+    Stock providers receive the portrait filter separately. Removing landscape
+    language here prevents it from competing with that filter, and the concise
+    vertical cue improves metadata matching without adding a generic video
+    search term.
+    """
+    cleaned = re.sub(r"\b(?:landscape|wide)\b", "", query, flags=re.IGNORECASE)
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+    if "vertical" not in cleaned.lower() and "portrait" not in cleaned.lower():
+        cleaned = f"vertical {cleaned}"
+    return cleaned
+
+
 @dataclass(frozen=True)
 class Category:
     id: str
@@ -556,8 +571,13 @@ def _pick_for_query(
     picked_blobs: list[str],
     categories: list[str] | None = None,
     traits: list[str] | None = None,
+    strict_orientation: bool = False,
 ) -> dict[str, Any] | None:
     hits = _search_query(query, orientation, need_dur, exclude)
+    if strict_orientation and orientation:
+        # Pixabay's video endpoint does not offer an orientation filter. Do
+        # not quietly substitute a horizontal clip into a vertical TikTok set.
+        hits = [item for item in hits if item.get("orientation") in (None, orientation)]
     if not hits:
         return None
     ranked = rank_set_hits(
@@ -582,12 +602,16 @@ def suggest_background_set(
     use_ai: bool = False,
     categories: list[str] | None = None,
     traits: list[str] | None = None,
+    platform: str | None = None,
 ) -> dict[str, Any]:
     if family_id and not categories:
         categories = [p for p in family_id.split("+") if p]
     plan = build_plan(style, categories, traits, rotate)
     style = plan["style"]
     queries = list(plan["queries"])
+    tiktok_vertical = platform == "tiktok"
+    if tiktok_vertical:
+        queries = [_tiktok_vertical_query(query) for query in queries]
     source = "style"
     if use_ai:
         try:
@@ -599,6 +623,9 @@ def suggest_background_set(
         if refined:
             queries = refined
             source = "ai-refine"
+    if tiktok_vertical:
+        # Keep the platform's portrait preference after an optional AI rewrite.
+        queries = [_tiktok_vertical_query(query) for query in queries]
 
     share = None
     if audio_duration and audio_duration > 0:
@@ -618,13 +645,16 @@ def suggest_background_set(
             query = queries[i]
         item = _pick_for_query(
             query, style, orientation, share, exclude, picked_blobs,
-            plan["categories"], plan["traits"],
+            plan["categories"], plan["traits"], strict_orientation=tiktok_vertical,
         )
         clip: dict[str, Any] = {
             "index": i,
             "query": query,
             "theme": theme,
-            "reason": reason,
+            "reason": (
+                f"{reason} Vertical framing is preferred for TikTok."
+                if tiktok_vertical else reason
+            ),
             "duration": share,
             "item": None,
         }
@@ -647,6 +677,8 @@ def suggest_background_set(
         note = f"{plan['label']}: three related clips from the selected style and categories."
     if source == "ai-refine":
         note += " Search words were refined for this visual style only."
+    if tiktok_vertical:
+        note += " TikTok-ready: portrait clips with calm movement and clear space for the verse."
 
     return {
         "style": style,
