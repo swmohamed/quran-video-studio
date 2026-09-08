@@ -11,6 +11,10 @@ from __future__ import annotations
 
 import json
 import os
+import hashlib
+import os
+import re
+import uuid
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any
@@ -23,6 +27,7 @@ from app.core.ffmpeg import tools
 from app.services.backgrounds import _entry, set_display_name
 from app.services.stock_smart import (
     expand_video_queries,
+    query_match_bucket,
     resolution_score,
     suitability_bucket,
     tags_from_pexels_video,
@@ -112,19 +117,25 @@ def rank_stock_items(
 ) -> list[dict[str, Any]]:
     """Rank stock results for the current recitation.
 
-    Videos: Quran-background suitability first, then duration >= audio
-    (closest first; shorter clips are fallbacks), then orientation, then
-    resolution. Other orientations are kept, not dropped.
+    Videos: query relevance first, then Quran-background suitability and
+    duration >= audio (closest first; shorter clips are fallbacks), followed
+    by orientation and resolution. Other orientations are kept, not dropped.
     """
     want_dur = bool(audio_duration and audio_duration > 0)
     target = target_orientation if target_orientation in ("portrait", "landscape", "square") else None
     q = user_query or ""
 
     for item in items:
-        if item.get("kind") == "video" and item.get("suitScore") is None:
-            item["suitScore"] = suitability_bucket(item, q)
+        if item.get("kind") == "video":
+            if item.get("queryScore") is None:
+                item["queryScore"] = query_match_bucket(item, q)
+            if item.get("suitScore") is None:
+                item["suitScore"] = suitability_bucket(item, q)
 
     def sort_key(item: dict[str, Any]) -> tuple:
+        query_score = item.get("queryScore")
+        if not isinstance(query_score, int):
+            query_score = 1
         suit = item.get("suitScore")
         if not isinstance(suit, int):
             suit = 1
@@ -151,14 +162,15 @@ def rank_stock_items(
         else:
             orient_bucket = 0
         # Higher resolution first (negative so it sorts ascending).
-        return (suit, dur_bucket, dur_delta, orient_bucket, -resolution_score(item))
+        return (query_score, suit, dur_bucket, dur_delta, orient_bucket, -resolution_score(item))
 
     return sorted(items, key=sort_key)
 
 
 def search(provider: str, query: str, orientation: str | None = None,
            kind: str = "image", per_page: int = 24,
-           audio_duration: float | None = None) -> list[dict[str, Any]]:
+           audio_duration: float | None = None,
+           resolution: str = "fhd") -> list[dict[str, Any]]:
     """Search one provider. kind: image | video. Returns normalized items:
     {provider, id, kind, thumb, preview, url, width, height, author, name,
      duration, orientation}."""
@@ -181,7 +193,7 @@ def search(provider: str, query: str, orientation: str | None = None,
 
     try:
         if kind == "video":
-            items = _search_videos_smart(provider, key, q, orient, fetch_n)
+            items = _search_videos_smart(provider, key, q, orient, fetch_n, resolution)
         elif provider == "pexels":
             items = _search_pexels(key, q, orient, kind, fetch_n)
         elif provider == "pixabay":
@@ -194,6 +206,7 @@ def search(provider: str, query: str, orientation: str | None = None,
     for it in items:
         _annotate_item(it)
         if kind == "video":
+            it["queryScore"] = query_match_bucket(it, q)
             it["suitScore"] = suitability_bucket(it, q)
     return rank_stock_items(items, audio_duration, target_orient, user_query=q)
 
@@ -217,7 +230,8 @@ def _query_page_sizes(n: int, total: int) -> list[int]:
 
 
 def _search_videos_smart(provider: str, key: str, query: str,
-                         orient: str | None, fetch_n: int) -> list[dict[str, Any]]:
+                         orient: str | None, fetch_n: int,
+                         resolution: str = "fhd") -> list[dict[str, Any]]:
     """Search one provider with the exact query plus a few Smart Search variants.
 
     Combines hits, drops duplicate provider+id, and keeps the first occurrence
@@ -231,6 +245,10 @@ def _search_videos_smart(provider: str, key: str, query: str,
     errors: list[Exception] = []
 
     def run(q: str, per_page: int) -> tuple[str, list[dict[str, Any]]]:
+        if provider == "pexels":
+            return q, _search_pexels(key, q, orient, "video", per_page, resolution)
+        if provider == "pixabay":
+            return q, _search_pixabay(key, q, orient, "video", per_page, resolution)
         return q, _search_one(provider, key, q, orient, "video", per_page)
 
     with ThreadPoolExecutor(max_workers=min(3, len(queries))) as pool:
@@ -256,8 +274,71 @@ def _search_videos_smart(provider: str, key: str, query: str,
     return merged
 
 
+def _preferred_video_file(
+    files: list[dict[str, Any]], orientation: str | None, resolution: str = "fhd",
+) -> dict[str, Any] | None:
+    """Choose the sharpest MP4 that fits the requested export and download cap.
+
+    Prefer the highest-resolution source that meets the selected raster and is
+    known to fit the local download limit. Higher-native footage gives FFmpeg
+    a cleaner downsample than an FHD rendition, while known oversize files do
+    not become guaranteed import failures.
+    """
+    playable = [
+        file for file in files
+        if (file.get("file_type") in (None, "video/mp4")) and (file.get("link") or file.get("url"))
+    ]
+    if not playable:
+        return None
+
+    target = {
+        "portrait": (1080, 1920),
+        "vertical": (1080, 1920),
+        "landscape": (1920, 1080),
+        "horizontal": (1920, 1080),
+        "square": (1080, 1080),
+    }.get(orientation or "")
+    scale = {"light": 0.5, "fhd": 1, "uhd": 2}.get(resolution, 1)
+
+    def area(file: dict[str, Any]) -> int:
+        try:
+            return int(file.get("width") or 0) * int(file.get("height") or 0)
+        except (TypeError, ValueError):
+            return 0
+
+    def known_size(file: dict[str, Any]) -> int | None:
+        raw = file.get("file_size") or file.get("fileSize") or file.get("size")
+        try:
+            size = int(raw)
+        except (TypeError, ValueError):
+            return None
+        return size if size > 0 else None
+
+    # Providers do not always expose byte sizes. Unknown-size files remain
+    # eligible and are guarded again while streaming in download().
+    within_limit = [
+        file for file in playable
+        if (size := known_size(file)) is None or size <= MAX_UPLOAD_BYTES
+    ]
+    # Known oversize sources are never a useful fallback: they are guaranteed
+    # to fail during streaming and can otherwise mask a valid empty result.
+    if not within_limit:
+        return None
+    candidates = within_limit
+
+    if target:
+        width, height = (int(target[0] * scale), int(target[1] * scale))
+        suitable = [
+            file for file in candidates
+            if int(file.get("width") or 0) >= width and int(file.get("height") or 0) >= height
+        ]
+        if suitable:
+            return max(suitable, key=area)
+    return max(candidates, key=area)
+
+
 def _search_pexels(key: str, q: str, orient: str | None, kind: str,
-                   per_page: int) -> list[dict[str, Any]]:
+                   per_page: int, resolution: str = "fhd") -> list[dict[str, Any]]:
     headers = {"Authorization": key}
     if kind == "video":
         r = requests.get(
@@ -268,12 +349,9 @@ def _search_pexels(key: str, q: str, orient: str | None, kind: str,
         r.raise_for_status()
         out = []
         for v in r.json().get("videos", []):
-            files = [f for f in v.get("video_files", []) if f.get("file_type") == "video/mp4"]
-            if not files:
+            src = _preferred_video_file(v.get("video_files", []), orient, resolution)
+            if not src:
                 continue
-            # Highest-resolution MP4 for Download & Use — never a 720p stand-in
-            # that later gets upscaled into the 1080×1920 export.
-            src = max(files, key=lambda f: (f.get("width", 0) * f.get("height", 0)))
             out.append({
                 "provider": "pexels", "id": str(v["id"]), "kind": "video",
                 "thumb": v.get("image"),
@@ -300,7 +378,10 @@ def _search_pexels(key: str, q: str, orient: str | None, kind: str,
             "provider": "pexels", "id": str(p["id"]), "kind": "image",
             "thumb": src.get("medium") or src.get("small"),
             "preview": src.get("large2x") or src.get("large"),
-            "url": src.get("large2x") or src.get("original"),
+            # `large2x` is a display rendition and can sit below the export
+            # raster. Preserve the original for a clean FHD/UHD crop; the
+            # downloader still enforces the local size limit.
+            "url": src.get("original") or src.get("large2x") or src.get("large"),
             "width": p.get("width"), "height": p.get("height"),
             "duration": None,
             "orientation": classify_orientation(p.get("width"), p.get("height")),
@@ -335,7 +416,7 @@ def _pixabay_video_still(videos: dict[str, Any] | None) -> str | None:
 
 
 def _search_pixabay(key: str, q: str, orient: str | None, kind: str,
-                    per_page: int) -> list[dict[str, Any]]:
+                    per_page: int, resolution: str = "fhd") -> list[dict[str, Any]]:
     if kind == "video":
         r = requests.get(
             "https://pixabay.com/api/videos/",
@@ -347,7 +428,9 @@ def _search_pixabay(key: str, q: str, orient: str | None, kind: str,
         out = []
         for v in d.get("hits", []):
             videos = v.get("videos") or {}
-            formats = videos.get("large") or videos.get("medium")
+            formats = _preferred_video_file(
+                [fmt for fmt in videos.values() if isinstance(fmt, dict)], orient, resolution,
+            )
             if not formats:
                 continue
             still = _pixabay_video_still(videos)
@@ -382,14 +465,29 @@ def _search_pixabay(key: str, q: str, orient: str | None, kind: str,
     r.raise_for_status()
     out = []
     for h in r.json().get("hits", []):
+        # `largeImageURL` is commonly a 1280px derivative. Only report the
+        # provider's original dimensions when the original image endpoint is
+        # actually available; renderer-facing entries later report ffprobe's
+        # measured dimensions for every downloaded source.
+        original = h.get("imageURL")
+        full_hd = h.get("fullHDURL")
+        url = original or full_hd or h.get("largeImageURL") or h.get("webformatURL")
+        # Pixabay reports imageWidth/imageHeight for the original image. A
+        # fullHDURL is still a derivative, so its dimensions are unknown until
+        # the imported file is probed.
+        dimensions_known = bool(original)
         out.append({
             "provider": "pixabay", "id": str(h["id"]), "kind": "image",
             "thumb": h.get("webformatURL"),
             "preview": h.get("webformatURL"),
-            "url": h.get("largeImageURL") or h.get("webformatURL"),
-            "width": h.get("imageWidth"), "height": h.get("imageHeight"),
+            "url": url,
+            "width": h.get("imageWidth") if dimensions_known else None,
+            "height": h.get("imageHeight") if dimensions_known else None,
             "duration": None,
-            "orientation": classify_orientation(h.get("imageWidth"), h.get("imageHeight")),
+            "orientation": classify_orientation(
+                h.get("imageWidth") if dimensions_known else None,
+                h.get("imageHeight") if dimensions_known else None,
+            ),
             "author": h.get("user", ""),
             "name": f"Pixabay {h['id']}",
         })
@@ -402,18 +500,37 @@ def _validate_download_url(url: str) -> None:
         raise StockError(f"Refusing to download from untrusted host '{host}'.")
 
 
+def _stock_stem(provider: str, item_id: str, url: str) -> str:
+    """Stable, safe local identity for one provider rendition.
+
+    A provider ID can have several URLs over time (for example an older 1280px
+    image and a later original/UHD source). The URL fingerprint prevents an old
+    local rendition from silently standing in for a newly selected one.
+    """
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,20}", provider or ""):
+        raise StockError("Invalid stock provider.")
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,40}", item_id or ""):
+        raise StockError("Invalid stock item id.")
+    variant = hashlib.sha256(url.encode("utf-8")).hexdigest()[:12]
+    return f"stock-{provider}-{item_id}-{variant}"
+
+
 def download(provider: str, item_id: str, url: str, kind: str,
              name: str | None = None) -> dict[str, Any]:
     """Download a stock media file into the LOCAL library and validate it
     with ffprobe. Returns the new library entry."""
     _validate_download_url(url)
     ext = ".mp4" if kind == "video" else _img_ext(url)
-    stem = f"stock-{provider}-{item_id}"
+    stem = _stock_stem(provider, item_id, url)
     dest = BACKGROUNDS_DIR / f"{stem}{ext}"
     if dest.exists():
         return _entry(dest, uploaded=False)  # already in the library
 
-    tmp = dest.with_suffix(dest.suffix + ".part")
+    # Keep simultaneous imports of the same rendition isolated. Each request
+    # writes its own file, then atomically publishes only if no cached file
+    # exists yet.
+    tmp = dest.with_suffix(dest.suffix + f".part-{uuid.uuid4().hex}")
+    size = 0
     try:
         with requests.get(url, stream=True, timeout=180,
                           headers={"User-Agent": "QuranVideoStudio/1.0"}) as r:
@@ -425,24 +542,30 @@ def download(provider: str, item_id: str, url: str, kind: str,
                     if size > MAX_UPLOAD_BYTES:
                         raise StockError("Stock file exceeds the 200 MB limit.")
                     fh.write(chunk)
-    except requests.RequestException as exc:
-        tmp.unlink(missing_ok=True)
-        raise StockError(f"Download failed: {exc}") from exc
-    if size < 1024:
-        tmp.unlink(missing_ok=True)
-        raise StockError("Downloaded file is empty.")
-    # validate as real media via ffprobe (same gate as uploads)
-    try:
+        if size < 1024:
+            raise StockError("Downloaded file is empty.")
+        # validate as real media via ffprobe (same gate as uploads)
         info = tools.probe_json(tmp)
         if not any(s.get("codec_type") == "video" for s in info.get("streams", [])):
-            raise StockError("no video stream")
+            raise StockError("Downloaded file has no visual stream.")
+        try:
+            # link() creates the final name without replacing it. This keeps
+            # an already referenced rendition immutable if two requests finish
+            # together, unlike replace() which can race and overwrite it.
+            os.link(tmp, dest)
+        except FileExistsError:
+            pass
+        finally:
+            tmp.unlink(missing_ok=True)
     except StockError:
         tmp.unlink(missing_ok=True)
         raise
+    except requests.RequestException as exc:
+        tmp.unlink(missing_ok=True)
+        raise StockError(f"Download failed: {exc}") from exc
     except Exception as exc:
         tmp.unlink(missing_ok=True)
         raise StockError("Downloaded file is not valid media (ffprobe rejected it).") from exc
-    tmp.replace(dest)
     if name:
         set_display_name(dest.stem, name)
     entry = _entry(dest, uploaded=False)

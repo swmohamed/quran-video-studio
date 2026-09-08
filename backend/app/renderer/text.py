@@ -486,3 +486,21 @@ def render_ayah_overlay(
             ),
         )
     return canvas
+
+
+def layout_contract(layout: Layout, ts: TextSettings, width: int, height: int, scale: float) -> dict[str, Any]:
+    """Serializable authority shared by preview clients and final rendering."""
+    return {
+        "canvas": {"width": width, "height": height, "designWidth": DESIGN_W, "designHeight": DESIGN_H, "scale": scale},
+        "card": {"left": layout.card_left, "top": layout.card_top, "width": layout.card_w, "height": layout.card_h},
+        "content": {"top": layout.inner_top, "height": layout.inner_h},
+        "header": {"top": _header_top(ts, height), "bottom": layout.header_bottom, "arabicSize": _header_ar_size(ts, scale), "englishSize": _header_en_size(ts, scale), "gap": _header_gap(ts, scale)},
+        "fonts": {
+            "arabic": {"id": ts.arabic.font, "size": layout.ar_size},
+            "translation": {"id": ts.translation.font, "size": layout.tr_size},
+            "headerArabic": {"id": "amiri-bold", "size": _header_ar_size(ts, scale)},
+            "headerEnglish": {"id": "inter", "size": _header_en_size(ts, scale)},
+        },
+        "marker": {"qcfScaleEm": MARKER_BOX, "fallbackScaleEm": MARKER_FALLBACK, "gapEm": MARKER_GAP},
+        "fixedForSelection": True,
+    }

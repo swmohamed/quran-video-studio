@@ -1,15 +1,17 @@
+import { MediaPreview } from "../MediaPreview";
 import { useEffect, useRef, useState } from "react";
 import type { BackgroundEntry, BackgroundSettings, StockItem } from "../../../types";
+import { BackgroundStyleSet } from "../BackgroundStyleSet";
 import { Segmented, SliderRow } from "../../../components/ui";
 import { api } from "../../../lib/api";
-import { searchOrientation } from "../../../lib/formats";
+import { platformPreset, searchOrientation } from "../../../lib/formats";
 import { fmtDuration } from "../../../lib/time";
-import { ensureClips, makeClip } from "../../../lib/bgTimeline";
+import { ensureClips, makeAyahClips, makeClip } from "../../../lib/bgTimeline";
 import { isGoodMatch, itemOrientation, rankStockItems } from "../../../lib/stockRank";
 
 const DEFAULTS = { brightness: 80, contrast: 100, saturation: 90, blur: 0, darkOverlay: 30 };
 
-type LibraryTab = "library" | "upload" | "online";
+type LibraryTab = "recommended" | "library" | "upload" | "online";
 
 const QUICK_QUERIES = [
   "ocean", "waves", "sunset", "sunrise", "clouds", "night sky", "stars", "moon",
@@ -24,41 +26,6 @@ function orientLabel(o: string | null | undefined): string {
   return "";
 }
 
-function thumbAspect(platform: string): string {
-  const o = searchOrientation(platform);
-  if (o === "landscape") return "aspect-video";
-  if (o === "square") return "aspect-square";
-  return "aspect-[9/16]";
-}
-
-function StockCardThumb({
-  src,
-  aspect,
-  kind,
-}: {
-  src: string | null;
-  aspect: string;
-  kind: string;
-}) {
-  const [broken, setBroken] = useState(false);
-  if (!src || broken) {
-    return (
-      <div className={`flex ${aspect} w-full items-center justify-center text-[10px] text-ink-3`}>
-        {kind}
-      </div>
-    );
-  }
-  return (
-    <img
-      src={src}
-      alt=""
-      loading="lazy"
-      className={`${aspect} w-full object-cover`}
-      onError={() => setBroken(true)}
-    />
-  );
-}
-
 export function BackgroundPanel({
   backgrounds,
   settings,
@@ -66,6 +33,7 @@ export function BackgroundPanel({
   onUpload,
   onDownload,
   platform,
+  resolution,
   audioDuration,
 }: {
   backgrounds: BackgroundEntry[];
@@ -74,10 +42,18 @@ export function BackgroundPanel({
   onUpload: (file: File) => Promise<void>;
   onDownload: (item: StockItem) => Promise<BackgroundEntry>;
   platform: string;
+  resolution: "light" | "fhd" | "uhd";
   audioDuration: number | null;
 }) {
-  const [tab, setTab] = useState<LibraryTab>("library");
+  const [tab, setTab] = useState<LibraryTab>("recommended");
+  const sourceRef = useRef<HTMLDivElement>(null);
+  const currentRef = useRef({ settings, backgrounds });
+  currentRef.current = { settings, backgrounds };
+  useEffect(() => { if (sourceRef.current?.getClientRects().length) sourceRef.current.scrollIntoView({ block: "start" }); }, [tab]);
   const fileRef = useRef<HTMLInputElement>(null);
+  const [libraryQuery, setLibraryQuery] = useState("");
+  const [libraryKind, setLibraryKind] = useState<"all" | "video" | "image">("all");
+  const [notice, setNotice] = useState("");
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
 
@@ -93,11 +69,22 @@ export function BackgroundPanel({
   const inputRef = useRef<HTMLInputElement>(null);
   const resultsRef = useRef<HTMLUListElement>(null);
   const scrollResultsRef = useRef(false);
+  const searchControllerRef = useRef<AbortController | null>(null);
+  const searchSequenceRef = useRef(0);
   const targetOrient = searchOrientation(platform);
-  const aspect = thumbAspect(platform);
+
 
   useEffect(() => {
-    api.stockStatus().then((s) => setProviders(s.providers)).catch(() => undefined);
+    api.stockStatus().then((s) => {
+      setProviders(s.providers);
+      setProvider((current) => current === "pexels" && !s.providers.pexels && s.providers.pixabay
+        ? "pixabay"
+        : current);
+    }).catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
+    return () => searchControllerRef.current?.abort();
   }, []);
 
   useEffect(() => {
@@ -112,7 +99,13 @@ export function BackgroundPanel({
 
   const builtin = backgrounds.filter((b) => !b.uploaded);
   const uploaded = backgrounds.filter((b) => b.uploaded);
+  const libraryItems = [...builtin, ...uploaded].filter((entry) => (libraryKind === "all" || entry.kind === libraryKind) && `${entry.name} ${entry.id}`.toLowerCase().includes(libraryQuery.trim().toLowerCase()));
   const selected = backgrounds.find((b) => b.id === settings.id);
+  const output = platformPreset(platform);
+  const outputScale = resolution === "uhd" ? 2 : resolution === "light" ? 0.5 : 1;
+  const enlargement = selected?.width && selected?.height
+    ? Math.max(output.width * outputScale / selected.width, output.height * outputScale / selected.height)
+    : null;
 
   const pick = (file: File | undefined) => {
     if (!file) return;
@@ -126,20 +119,26 @@ export function BackgroundPanel({
   const runSearch = async (q: string) => {
     const term = q.trim();
     if (!term) return;
+    searchControllerRef.current?.abort();
+    const controller = new AbortController();
+    searchControllerRef.current = controller;
+    const sequence = ++searchSequenceRef.current;
     setSearching(true);
     setSearchError(null);
     setResults([]);
     setLastQuery(term);
     try {
-      const d = await api.stockSearch(term, provider, targetOrient, mediaKind, audioDuration);
+      const d = await api.stockSearch(term, provider, targetOrient, mediaKind, audioDuration, resolution, controller.signal);
+      if (sequence !== searchSequenceRef.current) return;
       const ranked = rankStockItems(d.items, audioDuration, targetOrient);
       scrollResultsRef.current = true;
       setResults(ranked);
       if (!ranked.length) setSearchError("No results — try another keyword.");
     } catch (e) {
+      if (sequence !== searchSequenceRef.current || (e instanceof DOMException && e.name === "AbortError")) return;
       setSearchError(e instanceof Error ? e.message : String(e));
     } finally {
-      setSearching(false);
+      if (sequence === searchSequenceRef.current) setSearching(false);
     }
   };
 
@@ -148,35 +147,58 @@ export function BackgroundPanel({
     void runSearch(lastQuery);
     // Refresh provider/format results; duration re-ranks locally without a refetch.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [platform, provider, mediaKind]);
+  }, [platform, provider, mediaKind, resolution]);
 
-  const downloadAndUse = async (item: StockItem) => {
+  const downloadAndUse = async (item: StockItem, usedSeconds?: number) => {
     const key = `${item.provider}:${item.id}`;
     setDownloadId(key);
     setSearchError(null);
     try {
-      await onDownload(item);
+      const entry = await onDownload(item);
+      onChange({
+        id: entry.id,
+        clips: [...ensureClips(currentRef.current.settings, currentRef.current.backgrounds), makeClip(entry, usedSeconds)],
+      });
+      setNotice(`Added ${entry.name} to your timeline.`);
       setTab("library");
     } catch (e) {
       setSearchError(e instanceof Error ? e.message : String(e));
+      throw e;
     } finally {
       setDownloadId(null);
     }
   };
 
   return (
-    <div className="flex flex-col gap-5">
-      <div role="tablist" aria-label="Background source" className="qvs-seg">
+    <div ref={sourceRef} className="flex flex-col gap-5">
+      <div role="tablist" aria-label="Background source" className="qvs-seg qvs-source-nav">
         {([
-          ["library", "Local"],
+          ["recommended", "Recommended"],
+          ["library", "Library"],
+          ["online", "Browse"],
           ["upload", "Upload"],
-          ["online", "Online"],
         ] as [LibraryTab, string][]).map(([id, label]) => (
           <button
             key={id}
             type="button"
             role="tab"
             aria-selected={tab === id}
+            aria-controls={`background-source-${id}`}
+            tabIndex={tab === id ? 0 : -1}
+            id={`background-source-tab-${id}`}
+            onKeyDown={(e) => {
+              const ids: LibraryTab[] = ["recommended", "library", "online", "upload"];
+              const at = ids.indexOf(id);
+              let next = at;
+              if (e.key === "ArrowRight") next = (at + 1) % ids.length;
+              else if (e.key === "ArrowLeft") next = (at - 1 + ids.length) % ids.length;
+              else if (e.key === "Home") next = 0;
+              else if (e.key === "End") next = ids.length - 1;
+              else return;
+              e.preventDefault();
+              setTab(ids[next]);
+              requestAnimationFrame(() => document.getElementById(`background-source-tab-${ids[next]}`)?.focus());
+            }}
             onClick={() => setTab(id)}
           >
             {label}
@@ -184,70 +206,108 @@ export function BackgroundPanel({
         ))}
       </div>
 
+      <details className="qvs-disclosure border-b border-line pb-2"><summary>Background adjustments</summary><div className="mt-4 flex flex-col gap-4">
+        <div className="flex items-center justify-between">
+          <span className="qvs-kicker">Adjustments</span>
+          <button
+            type="button"
+            onClick={() => onChange({ ...DEFAULTS })}
+            className="text-[12px] text-ink-3 underline-offset-2 hover:text-gold hover:underline"
+          >
+            Reset all
+          </button>
+        </div>
+          {selected?.width && selected?.height ? <p className="text-[12px] leading-relaxed text-ink-2">
+            Source: {selected.width} × {selected.height}.
+            {enlargement && enlargement > 1.05 ? ` This crop enlarges the source ${enlargement.toFixed(1)}×. A higher-resolution or matching-orientation source will retain more detail.` : " Enough source pixels for this export."}
+          </p> : null}
+        <SliderRow label="Brightness" unit="%" value={settings.brightness} min={20} max={150}
+          onChange={(v) => onChange({ brightness: v })} />
+        <SliderRow label="Contrast" unit="%" value={settings.contrast} min={20} max={200}
+          onChange={(v) => onChange({ contrast: v })} />
+        <SliderRow label="Saturation" unit="%" value={settings.saturation} min={0} max={200}
+          onChange={(v) => onChange({ saturation: v })} />
+        <SliderRow label="Blur" unit="px" value={settings.blur} min={0} max={40}
+          onChange={(v) => onChange({ blur: v })} />
+        <SliderRow label="Dark overlay" unit="%" value={settings.darkOverlay} min={0} max={90}
+          onChange={(v) => onChange({ darkOverlay: v })} />
+        <div className="flex flex-col gap-1.5">
+          <span className="text-[12px] font-medium text-ink-2">Position</span>
+          <Segmented
+            ariaLabel="Background position"
+            value={settings.position}
+            onChange={(v) => onChange({ position: v })}
+            options={[
+              { value: "top", label: "Top" },
+              { value: "center", label: "Center" },
+              { value: "bottom", label: "Bottom" },
+            ]}
+          />
+        </div>
+      </div></details>
+      {notice ? <p role="status" className="text-[12px] text-ok">{notice}</p> : null}
+      <div id="background-source-recommended" role="tabpanel" aria-labelledby="background-source-tab-recommended" hidden={tab !== "recommended"}>
+      <BackgroundStyleSet
+        platform={platform}
+        audioDuration={audioDuration}
+        onManualSearch={(q) => {
+          setQuery(q);
+          setLastQuery(q.trim());
+          setMediaKind("video");
+          setTab("online");
+          if (mediaKind === "video") void runSearch(q);
+        }}
+        onAdd={async (item, usedSeconds) => { await downloadAndUse(item, usedSeconds); }}
+        onAddAll={async (pairs) => {
+          setSearchError(null);
+          try {
+            const downloaded: { entry: BackgroundEntry; seconds: number }[] = [];
+            const share = audioDuration && pairs.length ? audioDuration / pairs.length : 0;
+            for (const pair of pairs) {
+              const entry = await onDownload(pair.item);
+              downloaded.push({ entry, seconds: pair.duration ?? share });
+            }
+            if (!downloaded.length) return;
+            const clips = makeAyahClips(downloaded, settings.crossfade, settings.transitionDuration);
+            onChange({ id: clips[0]?.sourceId ?? settings.id, clips });
+            setNotice(`Timeline updated with ${clips.length} clips.`);
+      setTab("library");
+          } catch (e) {
+            setSearchError(e instanceof Error ? e.message : String(e));
+            throw e;
+          }
+        }}
+      />
+      </div>
       {tab === "library" ? (
-        <div className="flex flex-col gap-2">
-          <span className="text-[12px] font-medium tracking-wide text-ink-2">Background</span>
-          {builtin.length + uploaded.length === 0 ? (
+        <div id="background-source-library" role="tabpanel" aria-labelledby="background-source-tab-library" className="flex flex-col gap-2">
+          <h3 className="text-[14px] font-semibold">Your backgrounds</h3><p className="mb-1 text-[12px] text-ink-3">Use background replaces the sequence. Add clip appends to your timeline.</p>
+          <label className="sr-only" htmlFor="background-library-search">Search your backgrounds</label>
+          <input id="background-library-search" type="search" className="qvs-input" value={libraryQuery} placeholder="Search your backgrounds" onChange={(event) => setLibraryQuery(event.target.value)} />
+          <Segmented ariaLabel="Library media type" value={libraryKind} onChange={setLibraryKind} options={[{ value: "all", label: "All" }, { value: "video", label: "Videos" }, { value: "image", label: "Images" }]} />
+          <p className="my-1 text-[11px] text-ink-3" role="status">{libraryItems.length} {libraryItems.length === 1 ? "background" : "backgrounds"}</p>
+          {libraryItems.length === 0 ? (
             <p className="rounded-sm border border-dashed border-line px-3 py-6 text-center text-[13px] text-ink-3">
-              No local backgrounds yet. Upload a file or search Online.
+              {backgrounds.length ? "No backgrounds match. Try another name or media type." : "No backgrounds yet. Upload a file or find one in Browse."}
             </p>
           ) : (
-            <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Background">
-              {[...builtin, ...uploaded].map((b) => {
+            <ul className="grid grid-cols-2 gap-3" aria-label="Background library">
+              {libraryItems.map((b) => {
                 const active = b.id === settings.id;
-                return (
-                  <div
-                    key={b.id}
-                    role="radio"
-                    aria-checked={active}
-                    tabIndex={0}
-                    aria-label={
-                      b.kind === "video" && b.duration
-                        ? `${b.name}, ${fmtDuration(b.duration)}`
-                        : b.name
-                    }
-                    onClick={() => onChange({ id: b.id, clips: [makeClip(b)] })}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" || e.key === " ") {
-                        e.preventDefault();
-                        onChange({ id: b.id, clips: [makeClip(b)] });
-                      }
-                    }}
-                    className={`group relative cursor-pointer overflow-hidden rounded-sm border text-start transition-colors ${
-                      active ? "border-gold" : "border-line hover:border-line-strong"
-                    }`}
-                  >
-                    {b.thumb ? (
-                      <img src={b.thumb} alt="" className={`${aspect} w-full object-cover`} />
-                    ) : (
-                      <div className={`flex ${aspect} w-full items-center justify-center bg-surface-2 text-[10px] text-ink-3`}>
-                        {b.kind}
-                      </div>
-                    )}
-                    <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent px-1.5 pb-1 pt-4 text-[11px] font-medium text-ink">
-                      {b.name}
-                      {b.kind === "video" && b.duration ? (
-                        <span className="ms-1 tabular-nums text-ink-2"> {fmtDuration(b.duration)}</span>
-                      ) : null}
-                    </span>
-                    <button
-                      type="button"
-                      aria-label={`Add ${b.name} to timeline`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onChange({
-                          id: b.id,
-                          clips: [...ensureClips(settings, backgrounds), makeClip(b)],
-                        });
-                      }}
-                      className="absolute end-1 top-1 rounded-xs bg-black/70 px-1.5 py-0.5 text-[10px] font-medium text-ink hover:bg-gold hover:text-canvas"
-                    >
-                      Add
-                    </button>
+                return <li key={b.id} className={`overflow-hidden rounded-md border ${active ? "border-gold" : "border-line"}`}>
+                  <MediaPreview thumb={b.thumb} src={b.url} kind={b.kind} label={b.name} />
+                  <div className="flex flex-col gap-2 p-2.5">
+                    <h4 className="break-words text-[13px] font-medium leading-snug">{b.name}</h4>
+                    <p className="text-[11px] text-ink-3">{b.kind === "video" ? `Video${b.duration ? ` · ${fmtDuration(b.duration)}` : ""}` : "Image"}{active ? " · Selected" : ""}</p>
+                    <button type="button" aria-label={`Use ${b.name} as background`} aria-pressed={active}
+                      className={`qvs-btn px-2 ${active ? "qvs-btn-primary" : "qvs-btn-ghost"}`}
+                      onClick={() => onChange({ id: b.id, clips: [makeClip(b)] })}>Use background</button>
+                    <button type="button" aria-label={`Add clip ${b.name} to timeline`} className="qvs-btn qvs-btn-ghost px-2"
+                      onClick={() => onChange({ id: b.id, clips: [...ensureClips(settings, backgrounds), makeClip(b)] })}>+ Add clip</button>
                   </div>
-                );
+                </li>;
               })}
-            </div>
+            </ul>
           )}
           {selected?.uploaded ? (
             <p className="text-[12px] text-ink-3">
@@ -264,7 +324,7 @@ export function BackgroundPanel({
       ) : null}
 
       {tab === "upload" ? (
-        <div className="flex flex-col gap-3">
+        <div id="background-source-upload" role="tabpanel" aria-labelledby="background-source-tab-upload" className="flex flex-col gap-3">
           <button
             type="button"
             onClick={() => fileRef.current?.click()}
@@ -295,7 +355,7 @@ export function BackgroundPanel({
       ) : null}
 
       {tab === "online" ? (
-        <div className="flex flex-col gap-3">
+        <div id="background-source-online" role="tabpanel" aria-labelledby="background-source-tab-online" className="flex flex-col gap-3">
           <p className="text-[12px] leading-relaxed text-ink-3">
             Search free stock media (Pexels &amp; Pixabay). Download &amp; add to timeline saves it to your library and the background track.
             {audioDuration && mediaKind === "video" ? (
@@ -378,8 +438,21 @@ export function BackgroundPanel({
             <p className="text-[12px] text-ink-3" aria-live="polite">Searching…</p>
           ) : null}
           {searchError ? (
-            <p className="text-[13px] text-danger" role="alert">{searchError}</p>
+            <div className="flex items-center justify-between gap-3" role="alert">
+              <p className="text-[13px] text-danger">{searchError}</p>
+              {lastQuery ? (
+                <button
+                  type="button"
+                  onClick={() => void runSearch(lastQuery)}
+                  disabled={searching}
+                  className="qvs-btn h-8 shrink-0 px-3 text-[12px]"
+                >
+                  Retry
+                </button>
+              ) : null}
+            </div>
           ) : null}
+
           {results.length ? (
             <ul ref={resultsRef} className="grid grid-cols-2 gap-2" aria-label="Search results">
               {results.map((item) => {
@@ -390,14 +463,7 @@ export function BackgroundPanel({
                 const title = item.author ? item.author : item.name;
                 return (
                   <li key={key} className="overflow-hidden rounded-sm border border-line bg-surface-2">
-                    <div className="relative">
-                      <StockCardThumb src={item.thumb} aspect={aspect} kind={item.kind} />
-                      {item.kind === "video" && item.duration ? (
-                        <span className="absolute end-1.5 bottom-1.5 rounded-xs bg-black/70 px-1.5 py-0.5 text-[11px] tabular-nums text-ink">
-                          {fmtDuration(item.duration)}
-                        </span>
-                      ) : null}
-                    </div>
+                    <MediaPreview thumb={item.thumb} src={item.url} kind={item.kind} label={title} />
                     <div className="flex flex-col gap-1.5 px-2 py-2">
                       <div className="flex items-baseline justify-between gap-1">
                         <span className="truncate text-[12px] text-ink">{title}</span>
@@ -407,12 +473,14 @@ export function BackgroundPanel({
                       </div>
                       <span className="truncate text-[11px] text-ink-3">
                         {item.provider}
+                        {item.duration ? ` · ${fmtDuration(item.duration)}` : ""}
                         {orient ? ` · ${orientLabel(orient)}` : ""}
+                        {item.width && item.height ? ` · ${item.width}×${item.height}` : ""}
                       </span>
                       <button
                         type="button"
-                        disabled={busy}
-                        onClick={() => downloadAndUse(item)}
+                        disabled={downloadId !== null}
+                        onClick={() => { void downloadAndUse(item).catch(() => undefined); }}
                         aria-label={
                           item.kind === "video" && item.duration
                             ? `Download and add ${title} to the timeline, ${fmtDuration(item.duration)}`
@@ -420,7 +488,7 @@ export function BackgroundPanel({
                         }
                         className="qvs-btn qvs-btn-primary h-8 text-[12px]"
                       >
-                        {busy ? "Downloading…" : "Download & add to timeline"}
+                        {busy ? "Downloading…" : "Add to timeline"}
                       </button>
                     </div>
                   </li>
@@ -431,41 +499,7 @@ export function BackgroundPanel({
         </div>
       ) : null}
 
-      <div className="flex flex-col gap-4 border-t border-line pt-4">
-        <div className="flex items-center justify-between">
-          <span className="qvs-kicker">Adjustments</span>
-          <button
-            type="button"
-            onClick={() => onChange({ ...DEFAULTS })}
-            className="text-[12px] text-ink-3 underline-offset-2 hover:text-gold hover:underline"
-          >
-            Reset all
-          </button>
-        </div>
-        <SliderRow label="Brightness" unit="%" value={settings.brightness} min={20} max={150}
-          onChange={(v) => onChange({ brightness: v })} />
-        <SliderRow label="Contrast" unit="%" value={settings.contrast} min={20} max={200}
-          onChange={(v) => onChange({ contrast: v })} />
-        <SliderRow label="Saturation" unit="%" value={settings.saturation} min={0} max={200}
-          onChange={(v) => onChange({ saturation: v })} />
-        <SliderRow label="Blur" unit="px" value={settings.blur} min={0} max={40}
-          onChange={(v) => onChange({ blur: v })} />
-        <SliderRow label="Dark overlay" unit="%" value={settings.darkOverlay} min={0} max={90}
-          onChange={(v) => onChange({ darkOverlay: v })} />
-        <div className="flex flex-col gap-1.5">
-          <span className="text-[12px] font-medium text-ink-2">Position</span>
-          <Segmented
-            ariaLabel="Background position"
-            value={settings.position}
-            onChange={(v) => onChange({ position: v })}
-            options={[
-              { value: "top", label: "Top" },
-              { value: "center", label: "Center" },
-              { value: "bottom", label: "Bottom" },
-            ]}
-          />
-        </div>
-      </div>
+
     </div>
   );
 }

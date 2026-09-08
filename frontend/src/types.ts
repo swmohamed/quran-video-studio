@@ -20,11 +20,19 @@ export interface Ayah {
   };
 }
 
+export interface ReciterVersion {
+  id: string;
+  label: string;
+  mode: "continuous" | "verses";
+}
+
 export interface Reciter {
   id: string;
   name: string;
   arabicName?: string;
+  defaultVersion: string;
   cachedAudioCount: number;
+  versions: ReciterVersion[];
 }
 
 export interface TranslationMeta {
@@ -46,6 +54,8 @@ export interface BackgroundEntry {
   url: string;
   thumb?: string;
   duration?: number;
+  width?: number;
+  height?: number;
 }
 
 export interface StockItem {
@@ -61,8 +71,52 @@ export interface StockItem {
   orientation: "portrait" | "landscape" | "square" | null;
   author: string;
   name: string;
+  queryScore?: number;
   suitScore?: number;
   tags?: string;
+  matchQuery?: string;
+  matchTheme?: string;
+  matchReason?: string;
+  matchAyah?: number;
+  matchDuration?: number | null;
+}
+
+export type BackgroundStyle = "nature" | "symbolic" | "mixed";
+
+export interface BackgroundSetClip {
+  index: number;
+  query: string;
+  theme: string;
+  reason: string;
+  duration: number | null;
+  item: StockItem | null;
+}
+
+export interface BackgroundSetResult {
+  style: BackgroundStyle;
+  family: string;
+  label: string;
+  mood: string;
+  categories: string[];
+  traits: string[];
+  note: string;
+  source: "style" | "ai-refine";
+  queries: string[];
+  clips: BackgroundSetClip[];
+  items: StockItem[];
+}
+
+export type AiProvider = "openai" | "anthropic" | "custom";
+export type AiProtocol = "auto" | "openai_responses" | "openai_chat" | "anthropic_messages";
+
+export interface AiSettingsPublic {
+  enabled: boolean;
+  provider: AiProvider;
+  baseUrl: string;
+  protocol: AiProtocol;
+  model: string;
+  hasKey: boolean;
+  apiKeyMasked: string;
 }
 
 export interface AudioDuration {
@@ -163,7 +217,7 @@ export interface EditorSettings {
   translation: string;
   platform: string;
   resolution: "light" | "fhd" | "uhd";
-  quality: "max" | "high" | "small";
+  quality: "max" | "social" | "high" | "small";
   withLight: boolean;
   background: BackgroundSettings;
   text: TextSettings;
@@ -180,6 +234,34 @@ export interface JobSnapshot {
   detail: string;
   error: string | null;
   result: RenderResult | null;
+  queuePosition?: number;
+  warnings?: string[];
+}
+
+export interface PreviewLayoutRequest {
+  surah: number;
+  fromAyah: number;
+  toAyah: number;
+  reciter: string;
+  width: number;
+  height: number;
+  text: TextSettings;
+  translationId?: string;
+  translationLanguageCode?: string | null;
+  ayahs: { surah: number; ayah: number; arabic: string; translationText?: string | null }[];
+}
+
+/** Fixed geometry computed by the renderer for the complete ayah selection. */
+export interface PreviewLayout {
+  cardLeft: number;
+  cardTop: number;
+  cardWidth: number;
+  cardHeight: number;
+  innerTop?: number;
+  innerHeight?: number;
+  arabicFontSize: number;
+  translationFontSize: number;
+  headerBottom?: number;
 }
 
 export interface RenderResult {
@@ -206,6 +288,12 @@ export interface RenderResult {
   dualFilename?: string;
   dualUrl?: string;
   dualSizeBytes?: number;
+  masterFilename?: string;
+  masterUrl?: string;
+  masterSizeBytes?: number;
+  masterResolution?: string;
+  warnings?: string[];
+  queuePosition?: number;
   ayahSegments: { ayah: number; start: number; end: number; duration: number }[];
 }
 

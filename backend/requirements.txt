@@ -5,3 +5,5 @@ pillow>=11.0
 python-multipart>=0.0.9
 requests>=2.32
 numpy
+uharfbuzz>=0.48
+freetype-py>=2.5

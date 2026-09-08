@@ -1,3 +1,4 @@
+import { SurahSelector } from "../SurahSelector";
 import type { AudioDuration, Reciter, SurahMeta, TranslationMeta } from "../../../types";
 import { fmtDuration } from "../../../lib/time";
 
@@ -39,35 +40,15 @@ export function ContentPanel({
   const activeTranslation = translations.find((t) => t.id === translation);
   const optionCount = Math.max(ayahCount, fromAyah, toAyah, 1);
   const ayahOptions = Array.from({ length: optionCount }, (_, i) => i + 1);
+  const person =
+    reciters.find((r) => r.versions?.some((v) => v.id === reciter)) ??
+    reciters.find((r) => r.id === reciter);
+  const versions = person?.versions ?? [];
+  const activeVersion = versions.find((v) => v.id === reciter) ?? versions[0];
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex flex-col gap-1.5">
-        <label htmlFor="surah-select" className="text-[12px] font-medium tracking-wide text-ink-2">
-          Surah
-        </label>
-        <select
-          id="surah-select"
-          value={surah}
-          onChange={(e) => onSurah(Number(e.target.value))}
-          className="qvs-input"
-        >
-          {surahs.map((s) => (
-            <option key={s.number} value={s.number}>
-              {s.number}. {s.englishName} — {s.englishNameTranslation}
-            </option>
-          ))}
-        </select>
-        {(() => {
-          const meta = surahs.find((s) => s.number === surah);
-          return meta ? (
-            <p className="text-[16px] leading-relaxed text-ink-2">
-              <span lang="ar" dir="rtl" style={{ fontFamily: "var(--font-amiri)" }}>{meta.arabicName}</span>
-              <span dir="ltr"> · {meta.revelationType} · {meta.ayahCount} ayahs</span>
-            </p>
-          ) : null;
-        })()}
-      </div>
+      <SurahSelector surahs={surahs} value={surah} onChange={onSurah} />
 
       <fieldset className="flex flex-col gap-1.5">
         <legend className="mb-1 text-[12px] font-medium tracking-wide text-ink-2">Ayah range</legend>
@@ -111,8 +92,11 @@ export function ContentPanel({
         </label>
         <select
           id="reciter-select"
-          value={reciter}
-          onChange={(e) => onReciter(e.target.value)}
+          value={person?.id ?? reciter}
+          onChange={(e) => {
+            const next = reciters.find((r) => r.id === e.target.value);
+            onReciter(next?.defaultVersion ?? next?.versions?.[0]?.id ?? e.target.value);
+          }}
           className="qvs-input"
         >
           {reciters.map((r) => (
@@ -121,8 +105,29 @@ export function ContentPanel({
             </option>
           ))}
         </select>
+        {versions.length > 1 ? (
+          <>
+            <label htmlFor="reciter-version" className="mt-2 text-[12px] font-medium tracking-wide text-ink-2">
+              Version
+            </label>
+            <select
+              id="reciter-version"
+              value={activeVersion?.id ?? reciter}
+              onChange={(e) => onReciter(e.target.value)}
+              className="qvs-input"
+            >
+              {versions.map((v) => (
+                <option key={v.id} value={v.id}>{v.label}</option>
+              ))}
+            </select>
+          </>
+        ) : null}
         <p className="text-[12px] text-ink-3">
-          Continuous full-surah audio with official verse timestamps; verse-by-verse fallback otherwise.
+          {activeVersion?.mode === "verses"
+            ? "Verse-by-verse audio for this recording; no matching full-surah timestamps."
+            : versions.length > 1
+              ? `${activeVersion?.label ?? "This version"} uses continuous full-surah audio with timestamps from the same recording.`
+              : "Continuous full-surah audio with official verse timestamps; verse-by-verse fallback otherwise."}
         </p>
       </div>
 

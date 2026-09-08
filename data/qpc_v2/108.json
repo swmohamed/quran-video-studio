@@ -1,0 +1,18 @@
+{
+ "surah": 108,
+ "source": "api.quran.com v4 mushaf=1 code_v2 char_type=end",
+ "ayahs": {
+  "1": {
+   "page": 602,
+   "cp": "FC79"
+  },
+  "2": {
+   "page": 602,
+   "cp": "FC7D"
+  },
+  "3": {
+   "page": 602,
+   "cp": "FC82"
+  }
+ }
+}

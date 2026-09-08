@@ -7,12 +7,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+import subprocess
+from typing import Callable
 
 from app.core.ffmpeg import tools
 from app.models.schemas import BackgroundClip, BackgroundSettings
 from app.services.backgrounds import resolve_background
 
-VIDEO_EXT = {".mp4", ".webm"}
+VIDEO_EXT = {".mp4", ".webm", ".mkv", ".mov", ".m4v", ".avi"}
 IMAGE_EXT = {".jpg", ".jpeg", ".png"}
 IMAGE_DEFAULT_S = 8.0
 DEFAULT_XFADE_S = 0.50
@@ -202,6 +204,8 @@ def compose_sequence(
     height: int,
     position: str = "center",
     transition_duration: float | None = None,
+    register_proc: Callable[[subprocess.Popen], None] | None = None,
+    timeout: float = 600,
 ) -> Path:
     """Write a single video of the trimmed clip sequence. Does not loop or
     pad to audio length — the caller loops/trims with -stream_loop / -t.
@@ -235,16 +239,16 @@ def compose_sequence(
         f"scale={width}:{height}:force_original_aspect_ratio=increase:"
         f"flags=lanczos+accurate_rnd+full_chroma_int,"
         f"crop={width}:{height}:(iw-ow)/2:{y},"
-        f"fps=30,setsar=1,format=yuv420p,"
+        f"fps=30,setsar=1,format=gbrp10le,"
         f"tpad=stop_mode=clone:stop_duration=0.08"
     )
     for i, clip in enumerate(clips):
         if clip.kind == "image":
-            parts.append(f"[{i}:v]setpts=PTS-STARTPTS,{geo}[v{i}]")
+            parts.append(f"[{i}:v]setpts=PTS-STARTPTS,{geo},trim=duration={clip.duration:.4f},settb=AVTB[v{i}]")
         else:
             parts.append(
                 f"[{i}:v]trim=duration={clip.duration:.4f},"
-                f"setpts=PTS-STARTPTS,{geo}[v{i}]"
+                f"setpts=PTS-STARTPTS,{geo},trim=duration={clip.duration:.4f},settb=AVTB[v{i}]"
             )
         labels.append(f"[v{i}]")
 
@@ -260,21 +264,36 @@ def compose_sequence(
             )
             prev = nxt
             acc += clips[i].duration - xf
-        parts.append(f"[{prev}]format=yuv420p[vout]")
+        parts.append(f"[{prev}]format=gbrp10le[vout]")
     else:
-        parts.append(f"{''.join(labels)}concat=n={len(clips)}:v=1:a=0,format=yuv420p[vout]")
+        parts.append(f"{''.join(labels)}concat=n={len(clips)}:v=1:a=0,format=gbrp10le[vout]")
 
     args += [
         "-filter_complex", ";".join(parts),
         "-map", "[vout]",
         "-an",
-        "-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
-        "-pix_fmt", "yuv420p", "-r", "30",
+        # Lossless, full-chroma intermediate: the only lossy generation is final delivery.
+        "-c:v", "ffv1", "-level", "3", "-coder", "1", "-context", "1",
+        "-pix_fmt", "gbrp10le", "-r", "30",
+        "-t", f"{sequence_duration(clips, crossfade, transition_duration):.4f}",
         str(out_path),
     ]
-    proc = tools.run(args, timeout=600)
+    proc = subprocess.Popen(
+        [tools.ffmpeg, "-hide_banner", "-nostdin", *args],
+        stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
+    )
+    if register_proc:
+        register_proc(proc)
+    try:
+        _stdout, stderr = proc.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired as exc:
+        proc.kill()
+        proc.communicate()
+        out_path.unlink(missing_ok=True)
+        raise RuntimeError("Background timeline compose timed out.") from exc
     if proc.returncode != 0 or not out_path.exists():
-        tail = (proc.stderr or "")[-800:]
+        out_path.unlink(missing_ok=True)
+        tail = (stderr or "")[-800:]
         raise RuntimeError(f"Background timeline compose failed.\n{tail}")
     return out_path
 
@@ -285,6 +304,7 @@ def prepare_input_args(
     tmp: Path,
     width: int,
     height: int,
+    register_proc: Callable[[subprocess.Popen], None] | None = None,
 ) -> list[str]:
     """FFmpeg input args for the background track, duration-capped by audio."""
     from app.renderer.background import background_input_args
@@ -292,7 +312,7 @@ def prepare_input_args(
     clips = resolve_clips(bg)
     if not needs_compose(clips):
         return background_input_args(clips[0].path, audio_total)
-    out = tmp / "bg_sequence.mp4"
+    out = tmp / "bg_sequence.mkv"
     compose_sequence(
         clips,
         bg.crossfade,
@@ -301,5 +321,8 @@ def prepare_input_args(
         height,
         bg.position,
         bg.transitionDuration,
+        register_proc=register_proc,
     )
-    return background_input_args(out, audio_total)
+    # The composed file is always a video. Never use image2 -loop here —
+    # FFmpeg rejects -loop on .mkv ("Option loop not found").
+    return ["-stream_loop", "-1", "-i", str(out)]

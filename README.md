@@ -1,37 +1,41 @@
 # Quran Video Studio
 
-A local web application for creating vertical (9:16) Quran recitation videos —
-Quranic Arabic text with a traditional verse-end marker, translation, animated
-background, and verse-synced recitation — ready for TikTok, Instagram Reels,
-and YouTube Shorts.
+A local web application for creating Quran recitation videos — Quranic Arabic
+text with a traditional verse-end marker, translation, animated background,
+and verse-synced recitation. Defaults to 9:16 for TikTok, Instagram Reels,
+and YouTube Shorts; landscape and square presets are also available.
 
 Runs entirely on your machine. No accounts, no watermarks.
-
-![stack](https://img.shields.io/badge/React%2019-Vite%206-TS-blue) ![backend](https://img.shields.io/badge/FastAPI-Python%203.11-009688) ![render](https://img.shields.io/badge/FFmpeg-H.264%20%2B%20AAC-orange)
 
 ## Features
 
 - **Verse-synced rendering** — the timeline is built from real measured audio
   durations (ffprobe), never from guessed timestamps.
 - **Continuous full-surah audio mode** — one continuous recitation slice
-  (EveryAyah, QUL, QDC) with verified verse boundaries, zero gaps between
-  ayahs, for supported reciters. Falls back to verse-by-verse audio otherwise.
-- **Correct Arabic typography** — HarfBuzz + FreeType shaping (joining,
-  ligatures, diacritic positioning), Amiri / Noto Naskh / Noto Sans fonts.
-- **Quranic verse-end marker** — an ornamental rosette with the ayah number
-  in Arabic-Indic digits, glued to the end of the verse in proper RTL flow,
-  identical in preview and export.
-- **Online background library** — search and import stock videos/photos from
-  Pexels and Pixabay (your own API keys), or upload your own media.
-- **Platform presets** — safe-zone overlays (preview only) for TikTok,
-  Reels, Shorts, and WhatsApp status.
-- **Resolution & quality tiers** — 1080×1920, 4K, or a light 540×960 render;
-  Small / Standard / Best encoding presets.
-- **Light & All-in-One exports** — optionally render a second lightweight
-  copy for WhatsApp, and/or a single MP4 containing both HD and Light video
-  tracks.
-- **True preview fidelity** — supersampled text rendering so the exported MP4
-  matches the browser preview (centered cover-crop, color conversion, bt709).
+  with verified verse boundaries and zero gaps between ayahs, for supported
+  reciters. Falls back to verse-by-verse audio otherwise.
+- **Background timeline** — clips sit under the video preview. Trim in/out
+  points, reorder by drag or visible Move earlier / Move later controls, delete,
+  and scrub a playhead. The preview jumps to the matching frame. Quran audio stays the master length:
+  a shorter sequence loops, a longer one is cut at the recitation end.
+- **Clip crossfade** — None or Crossfade (0.2–1.0s, default 0.5s). Preview
+  and FFmpeg `xfade` use the same blend: the end of one trimmed clip into
+  the start of the next. No black frames and no change to the audio track.
+- **Background discovery** — get a coordinated Recommended set, preview every
+  video before adding it, browse stock videos/photos from Pexels and Pixabay
+  (your own API keys), upload media, and search/filter a growing local library.
+- **Bilingual Surah search** — find a Surah by Arabic name, English name, or
+  number. For example: `الفجر`, `Al-Fajr`, `89`, `٨٩` and `۸۹` all find Al-Fajr.
+- **QCF page fonts in preview** — the live stage can show the same Quran.com
+  QCF v2 ayah-end glyph used in the export, once that page font is cached.
+- **Platform presets** — TikTok, Reels, Shorts, YouTube landscape, portrait,
+  and square, with safe-zone overlays in the preview only.
+- **Quality-first exports** — 1080×1920, 4K, or a light 540×960 copy; Small,
+  Standard, Social and Best presets. Social produces an H.264 upload master
+  tuned for TikTok, Reels and YouTube Shorts.
+- **Sharp live playback** — the Studio and exported-video players use a
+  retained native-resolution frame followed by one high-quality downsample,
+  avoiding the coarse small-player scaling seen in some browsers.
 
 ## Quick start (Windows)
 
@@ -55,26 +59,36 @@ copy data\stock_keys.example.json data\stock_keys.json
 - Pexels: https://www.pexels.com/api/ (free)
 - Pixabay: https://pixabay.com/api/docs/ (free)
 
-`data/stock_keys.json` is git-ignored — your keys never leave your machine.
-
-### Manual setup (non-Windows)
-
-```bash
-python -m venv backend/.venv
-backend/.venv/Scripts/pip install -r backend/requirements.txt   # or bin/pip on Linux/macOS
-backend/.venv/Scripts/python backend/scripts/fetch_quran_data.py
-cd frontend && npm install && npm run dev
-# backend: backend/.venv/Scripts/python -m uvicorn app.main:app --port 8000
-```
+`data/stock_keys.json` is local-only — your keys stay on this machine.
 
 ## Workflow
 
-1. Pick a Surah and ayah range (up to 30 ayahs)
+1. Search for a Surah by Arabic, English, or number, then pick an ayah range
+   (up to 30 ayahs)
 2. Choose a reciter and audio mode (continuous full-surah or verse-by-verse)
 3. Choose a translation (or none)
-4. Pick a background — bundled loop, stock library search, or your own file
-5. Adjust text card, typography, and background to taste; the preview updates live
-6. **Generate Video** — real per-stage progress, then play or download the MP4
+4. Preview a recommended set or browse/upload a background. **Use background**
+   replaces the sequence; **Add clip** appends to it.
+5. Edit background order, trim and crossfade on the timeline under the preview.
+6. Adjust text card, typography, and color; use the exact number field beside
+   a slider for precise manual values. The preview updates live.
+7. **Generate Video** — real per-stage progress, then play or download the MP4
+
+On narrow screens, use **Preview / Timeline / Settings** to switch workspaces;
+the mobile action bar keeps **Generate** reachable. The Preview includes direct
+seeking and fullscreen. **Format & export** contains resolution, quality and presets. On short desktop
+windows, **Show timeline / Hide timeline** gives the preview more room.
+Render status reconnects after temporary network errors and survives a page
+refresh while the backend is running; generated files remain in `output/`.
+
+Use the full-resolution **Download MP4** with the **Social** preset for social
+uploads. The optional Light copy trades detail for a smaller messaging file.
+For 4K, choose UHD before
+searching for new stock footage; source dimensions are shown in the results.
+Already imported low-resolution footage cannot gain real detail by upscaling.
+
+See [VALIDATION.md](VALIDATION.md) for the tested formats, quality checks and
+remaining release checks.
 
 ## How rendering works (and why it is accurate)
 
@@ -84,43 +98,52 @@ cd frontend && npm install && npm run dev
   those real durations — timestamps are never guessed.
 - Audio is concatenated with zero gaps; the recitation length defines the
   video length.
-- Arabic text is shaped by a real HarfBuzz + FreeType pipeline and composited
-  as transparent PNG cards, supersampled 2× and downscaled with lanczos for
-  crisp edges at any output size.
-- Backgrounds cover-crop (never stretch) to the target resolution, loop if
-  shorter than the recitation, and trim if longer. Brightness / contrast /
-  saturation / blur / color overlays are FFmpeg filters.
+- Arabic text is shaped by a real HarfBuzz + FreeType pipeline (correct joining,
+  ligatures, and diacritic positioning) and composited as transparent PNG cards.
+- Backgrounds cover-crop (never stretch) to the target resolution. Several
+  clips play in order, with an optional video crossfade at each join. The
+  composed sequence loops if it is shorter than the recitation and is cut
+  if it is longer. Brightness / contrast / saturation / blur / color
+  overlays are FFmpeg filters. Original media files are never rewritten —
+  only source, in-point, and out-point are stored.
+- Composition remains lossless/full-chroma until final delivery conversion.
+  Text and QCF layers are rasterized at the requested output resolution; the
+  final BT.709 yuv420p conversion happens after composition.
 - Output: H.264 + AAC, yuv420p, 30 fps, `+faststart`, verified with ffprobe
-  (streams, resolution, codec, duration) before the result is returned.
+  (streams, resolution, codec, duration) before the result is returned. The
+  Social preset uses CRF 16 / slow, AQ3, four references and a two-second GOP
+  for a clean H.264 High@L4.0 social-upload master.
 
 ## Project structure
 
 ```
 quran-video-studio/
 ├── frontend/          React + TypeScript + Vite + Tailwind (editor UI, live preview)
-├── backend/           FastAPI app (api/, core/, models/, services/, renderer/)
-│   ├── scripts/       fetch_quran_data.py (Quran text cache builder)
-│   └── tests/         end-to-end render + audio continuity checks
-├── data/              surahs.json, verses/, reciters, presets
+├── backend/           FastAPI app (api/, core/, services/, renderer/)
+│   └── scripts/       fetch_quran_data.py (cache builder)
+├── data/              surahs.json, verses/, translations, reciters, presets
+├── audio/reciters/    verse-by-verse MP3 cache (downloaded on demand)
+├── backgrounds/       bundled loops + thumbnails
 ├── fonts/             Amiri, Noto Naskh Arabic, Noto Sans Arabic, Inter
-├── uploads/           user-uploaded backgrounds        (runtime)
-├── backgrounds/       stock library download cache      (runtime)
-├── audio/             recitation cache                  (runtime)
-├── temp/              per-job render scratch            (runtime)
-├── output/            generated MP4s                    (runtime)
+├── uploads/           user-uploaded backgrounds
+├── temp/              per-job render scratch (cleaned automatically)
+├── output/            generated MP4s
+├── EXPORT_QUALITY_DIAGNOSIS.md  quality-pipeline findings and test evidence
+├── UI_UX_IMPROVEMENTS.md        UI/UX findings and validation record
 ├── setup.bat / start.bat
 ```
-
-Runtime folders are created automatically and are git-ignored.
 
 ## Data sources & attribution
 
 - **Quran text (Uthmani):** Tanzil.net text served via api.alquran.cloud
   (`quran-uthmani` edition). Cached locally under `data/verses/`.
+  The basmala prefix on first ayahs is stripped to match per-ayah audio.
 - **Translation:** Saheeh International (via api.alquran.cloud, `en.sahih`).
 - **Recitation audio:** everyayah.com verse-by-verse archives; full-surah
-  recordings via QUL (Quran Unified Library) and QDC timings where verified.
-  Downloaded on first use, then cached locally.
+  recordings via QUL, QDC, QuranicAudio, and mp3quran where a reciter is
+  verified. Current set includes Alafasy, Abdul Basit, Husary, Minshawi,
+  Al-Muaiqly, Al-Dosari, Muhammad Ayyub, Al-Qatami, Al-Shuraim, and Ali
+  Jaber. Downloaded on first use, then cached locally.
 - **Stock media:** official Pexels / Pixabay APIs with user-provided keys.
 - **Fonts:** Amiri (SIL OFL), Noto Naskh/Sans Arabic (SIL OFL), Inter (SIL OFL).
 
@@ -132,34 +155,13 @@ text/audio come from.
 
 - Python 3.11+ (backend), Node.js 20+ (frontend build)
 - FFmpeg + ffprobe on PATH (`winget install Gyan.FFmpeg`)
-- Internet access for the first data/audio fetch; editing and cached ayahs
-  work offline
+- Internet access for the first data/audio fetch; editing and cached ayahs work offline
 
 ## Troubleshooting
 
-- **"FFmpeg was not found"** — install it (`winget install Gyan.FFmpeg`),
-  reopen the terminal, restart with `start.bat`. The backend also honors
-  `QVS_FFMPEG` / `QVS_FFPROBE` environment variables pointing at the
-  executables.
+- **"FFmpeg was not found"** — install it (`winget install Gyan.FFmpeg`), reopen
+  the terminal, restart with `start.bat`. The backend also honors `QVS_FFMPEG` /
+  `QVS_FFPROBE` environment variables pointing at the executables.
 - **Render fails at audio stage** — the reciter file for an ayah could not be
   downloaded; check internet access. Already-cached ayahs keep working.
-- **Backend not reachable** — the backend window shows errors; it must stay
-  open.
-
-## Contributing
-
-Issues and pull requests are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md)
-for setup, testing requirements, and the data-integrity rules that apply to
-anything touching Quran text, translations, or recitation audio.
-
-## License
-
-The project's original source code is released under the [MIT License](LICENSE).
-
-Third-party assets and data are **not** covered by that license and remain
-subject to their own terms: Quran text and translations (Tanzil /
-api.alquran.cloud), recitation audio (everyayah.com, QUL, QDC — the rights
-belong to the reciters and their distributors), stock media (Pexels /
-Pixabay terms), and fonts (Amiri, Noto, Inter — SIL OFL). See
-[Data sources & attribution](#data-sources--attribution) for the full list.
-Generated videos are your responsibility to publish in line with those terms.
+- **Backend not reachable** — the backend window shows errors; it must stay open.

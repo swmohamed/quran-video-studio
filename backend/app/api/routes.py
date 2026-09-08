@@ -7,17 +7,22 @@ from pydantic import BaseModel
 
 from app.core.config import BACKGROUNDS_DIR, OUTPUT_DIR, RECITERS_DIR, UPLOADS_DIR
 from app.core.ffmpeg import tools
-from app.models.schemas import PreviewTimelineRequest, RenderRequest
+from app.models.schemas import AiSettingsUpdate, AiTestRequest, BackgroundSetRequest, PreviewTimelineRequest, RenderRequest
 from app.renderer.audio import analyze_playback
 from app.services import surah_audio
 from app.services.quran import get_surah as _get_surah_meta
 from app.renderer import jobs
+from app.renderer import text as rtext
 from app.services import backgrounds as bgsvc
 from app.services import fonts as fontsvc
 from app.services import stock as stocksvc
 from app.services import quran as qsvc
 from app.services import reciters as recsvc
 from app.services import qpc as qpcsvc
+from app.services import background_sets as setsvc
+from app.services import ai_client as aiclient
+from app.services import ai_settings as aisettings
+from app.services.ai_settings import AiConfigError
 from app.services.quran import QuranDataError
 from app.core.config import DEFAULT_PLATFORM, PLATFORM_PRESETS
 
@@ -115,11 +120,13 @@ def stock_status() -> dict:
 
 @router.get("/stock/search")
 def stock_search(q: str, provider: str = "pexels", orientation: str | None = None,
-                 kind: str = "image", audioDuration: float | None = None) -> dict:
+                 kind: str = "image", audioDuration: float | None = None,
+                 resolution: str = "fhd") -> dict:
     try:
         items = stocksvc.search(
             provider, q.strip()[:60], orientation, kind,
             audio_duration=audioDuration,
+            resolution=resolution,
         )
     except stocksvc.StockError as exc:
         raise HTTPException(503, str(exc))
@@ -127,6 +134,7 @@ def stock_search(q: str, provider: str = "pexels", orientation: str | None = Non
         "provider": provider,
         "kind": kind,
         "audioDuration": audioDuration,
+        "resolution": resolution,
         "items": items,
     }
 
@@ -137,6 +145,67 @@ class StockDownloadRequest(BaseModel):
     url: str
     kind: str = "image"
     name: str | None = None
+
+
+@router.get("/background-sets/options")
+def background_set_options() -> dict:
+    """User-facing styles, categories, and visual traits. No ayah data."""
+    return setsvc.catalog()
+
+
+@router.post("/background-sets")
+def background_sets(req: BackgroundSetRequest) -> dict:
+    """Three coherent background videos from style, categories, and traits only."""
+    preset = PLATFORM_PRESETS.get(req.platform) or PLATFORM_PRESETS[DEFAULT_PLATFORM]
+    try:
+        return setsvc.suggest_background_set(
+            req.style,
+            preset.get("orientation"),
+            req.audioDuration,
+            req.excludeIds,
+            req.replaceIndex,
+            req.familyId,
+            req.rotate,
+            req.useAi,
+            req.categories,
+            req.traits,
+        )
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    except stocksvc.StockError as exc:
+        raise HTTPException(503, str(exc)) from exc
+
+
+def _ai_http(exc: AiConfigError) -> HTTPException:
+    status = {
+        "no_key": 400,
+        "invalid_key": 401,
+        "invalid_base_url": 400,
+        "unsupported_protocol": 400,
+        "model_not_found": 404,
+        "rate_limited": 429,
+    }.get(exc.code, 502)
+    return HTTPException(status, str(exc))
+
+
+@router.get("/ai/settings")
+def ai_settings_get() -> dict:
+    aisettings.ensure_settings_template()
+    return aisettings.public_settings()
+
+
+@router.put("/ai/settings")
+def ai_settings_put(req: AiSettingsUpdate) -> dict:
+    return aisettings.save_settings(req.model_dump(exclude_none=True))
+
+
+@router.post("/ai/test")
+def ai_test(req: AiTestRequest) -> dict:
+    try:
+        result = aiclient.test_connection(req.model_dump(exclude_none=True))
+    except AiConfigError as exc:
+        raise _ai_http(exc) from exc
+    return result
 
 
 @router.post("/stock/download")
@@ -307,6 +376,27 @@ def preview_timeline(req: PreviewTimelineRequest) -> dict:
         "total": round(sum(s["duration"] for s in segments), 3),
         "estimated": False,
     }
+
+
+@router.post("/preview/layout")
+def preview_layout(req: RenderRequest) -> dict:
+    """Authoritative fixed geometry and fonts for the selected ayah range."""
+    try:
+        ayat = qsvc.get_ayat(req.surah, req.fromAyah, req.toAyah)
+        translation = qsvc.get_translation(req.translation)
+    except QuranDataError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    width, height = PLATFORM_PRESETS.get(req.platform, PLATFORM_PRESETS[DEFAULT_PLATFORM])["width"], PLATFORM_PRESETS.get(req.platform, PLATFORM_PRESETS[DEFAULT_PLATFORM])["height"]
+    if req.resolution == "uhd":
+        width, height = width * 2, height * 2
+    elif req.resolution == "light":
+        width, height = width // 2, height // 2
+    scale = rtext.composition_scale(width, height)
+    lang = translation.get("languageCode")
+    def tr(a: dict) -> str | None:
+        return a.get("translations", {}).get(lang) if lang else None
+    layout = rtext.compute_layout(req.surah, ayat, tr, req.text, width, height, scale)
+    return rtext.layout_contract(layout, req.text, width, height, scale)
 
 
 @router.get("/render/{job_id}")

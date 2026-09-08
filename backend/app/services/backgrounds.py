@@ -25,6 +25,7 @@ class BackgroundError(RuntimeError):
 
 
 _NAMES_FILE = DATA_DIR / "stock_names.json"
+_METADATA_FILE = DATA_DIR / "background_metadata.json"
 
 
 def _display_names() -> dict[str, str]:
@@ -44,6 +45,73 @@ def set_display_name(stem: str, name: str) -> None:
         pass
 
 
+def _load_metadata_cache() -> dict[str, dict[str, Any]]:
+    """Load probe results keyed by the file's identity on disk.
+
+    Listing the library is a frequent editor-startup path. Re-running ffprobe
+    for every downloaded clip made that route scale linearly with a creator's
+    library, even when nothing had changed.
+    """
+    try:
+        raw = json.loads(_METADATA_FILE.read_text(encoding="utf-8"))
+        if isinstance(raw, dict):
+            return {str(key): value for key, value in raw.items() if isinstance(value, dict)}
+    except Exception:
+        pass
+    return {}
+
+
+def _save_metadata_cache(cache: dict[str, dict[str, Any]]) -> None:
+    try:
+        tmp = _METADATA_FILE.with_suffix(".tmp")
+        tmp.write_text(json.dumps(cache, separators=(",", ":")), encoding="utf-8")
+        tmp.replace(_METADATA_FILE)
+    except OSError:
+        pass
+
+
+def _metadata_key(path: Path, uploaded: bool) -> str:
+    return f"{'uploads' if uploaded else 'backgrounds'}/{path.name}"
+
+
+def _media_from_cache(path: Path, uploaded: bool, cache: dict[str, dict[str, Any]]) -> dict[str, Any]:
+    """Return ffprobe-measured source metadata, invalidated by file changes."""
+    key = _metadata_key(path, uploaded)
+    try:
+        stat = path.stat()
+    except OSError:
+        return {}
+    cached = cache.get(key)
+    signature = {"mtimeNs": stat.st_mtime_ns, "size": stat.st_size}
+    if (
+        cached
+        and cached.get("mtimeNs") == signature["mtimeNs"]
+        and cached.get("size") == signature["size"]
+        and "width" in cached
+        and "height" in cached
+    ):
+        return cached
+    try:
+        info = tools.probe_json(path)
+        visual = next((stream for stream in info.get("streams", []) if stream.get("codec_type") == "video"), {})
+        width = int(visual.get("width") or 0) or None
+        height = int(visual.get("height") or 0) or None
+        raw_duration = info.get("format", {}).get("duration") or visual.get("duration")
+        duration = round(float(raw_duration), 2) if raw_duration is not None else None
+    except Exception:
+        width = height = duration = None
+    cached = {**signature, "width": width, "height": height, "duration": duration}
+    cache[key] = cached
+    return cached
+
+
+def _duration_from_cache(path: Path, uploaded: bool, cache: dict[str, dict[str, Any]]) -> float | None:
+    """Compatibility helper for callers interested only in video duration."""
+    media = _media_from_cache(path, uploaded, cache)
+    duration = media.get("duration")
+    return float(duration) if isinstance(duration, (int, float)) else None
+
+
 _BUILTIN_NAMES = {
     "night-sky": "Night Sky",
     "dawn": "Dawn",
@@ -53,7 +121,12 @@ _BUILTIN_NAMES = {
 }
 
 
-def _entry(path: Path, uploaded: bool) -> dict[str, Any]:
+def _entry(
+    path: Path,
+    uploaded: bool,
+    names: dict[str, str] | None = None,
+    metadata: dict[str, dict[str, Any]] | None = None,
+) -> dict[str, Any]:
     stem = path.stem
     is_video = path.suffix.lower() in {".mp4", ".webm"}
     entry: dict[str, Any] = {
@@ -61,7 +134,7 @@ def _entry(path: Path, uploaded: bool) -> dict[str, Any]:
         "file": path.name,
         "kind": "video" if is_video else "image",
         "uploaded": uploaded,
-        "name": _display_names().get(stem) or _BUILTIN_NAMES.get(
+        "name": (names if names is not None else _display_names()).get(stem) or _BUILTIN_NAMES.get(
             stem, " ".join(w.capitalize() for w in stem.split("-"))),
         "url": f"/static/{'uploads' if uploaded else 'backgrounds'}/{path.name}",
     }
@@ -87,22 +160,40 @@ def _entry(path: Path, uploaded: bool) -> dict[str, Any]:
             pass
     if thumb.exists():
         entry["thumb"] = f"/static/backgrounds/thumbs/{thumb.name}"
-    try:
-        if is_video:
-            entry["duration"] = round(tools.probe_duration(path), 2)
-    except Exception:
-        pass
+    if metadata is not None:
+        media = _media_from_cache(path, uploaded, metadata)
+        if media.get("width") and media.get("height"):
+            entry["width"] = media["width"]
+            entry["height"] = media["height"]
+        if is_video and isinstance(media.get("duration"), (int, float)):
+            entry["duration"] = float(media["duration"])
+    else:
+        try:
+            info = tools.probe_json(path)
+            visual = next((stream for stream in info.get("streams", []) if stream.get("codec_type") == "video"), {})
+            if visual.get("width") and visual.get("height"):
+                entry["width"] = int(visual["width"])
+                entry["height"] = int(visual["height"])
+            if is_video:
+                raw_duration = info.get("format", {}).get("duration") or visual.get("duration")
+                if raw_duration is not None:
+                    entry["duration"] = round(float(raw_duration), 2)
+        except Exception:
+            pass
     return entry
 
 
 def list_backgrounds() -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
+    names = _display_names()
+    metadata = _load_metadata_cache()
     for path in sorted(BACKGROUNDS_DIR.iterdir()):
         if path.is_file() and path.suffix.lower() in ALLOWED_BACKGROUND_EXT:
-            out.append(_entry(path, uploaded=False))
+            out.append(_entry(path, uploaded=False, names=names, metadata=metadata))
     for path in sorted(UPLOADS_DIR.iterdir()):
         if path.is_file() and path.suffix.lower() in ALLOWED_BACKGROUND_EXT:
-            out.append(_entry(path, uploaded=True))
+            out.append(_entry(path, uploaded=True, names=names, metadata=metadata))
+    _save_metadata_cache(metadata)
     return out
 
 

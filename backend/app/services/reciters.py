@@ -1,4 +1,9 @@
-"""Reciter registry + on-demand verse audio downloads (everyayah.com, SSSAAA.mp3)."""
+"""Reciter registry + on-demand verse audio downloads (everyayah.com, SSSAAA.mp3).
+
+reciters.json is grouped by person. Each person has one or more recitation
+versions. Preview/render still address a version by its `id` (existing IDs
+are unchanged). Timestamps and audio always belong to that version only.
+"""
 from __future__ import annotations
 
 import json
@@ -14,32 +19,105 @@ class ReciterError(RuntimeError):
     pass
 
 
+def _as_person(raw: dict) -> dict:
+    versions = raw.get("versions")
+    if versions:
+        return raw
+    # Legacy flat record: the person is the single version.
+    version = {k: v for k, v in raw.items() if k not in ("name", "arabicName")}
+    version.setdefault("id", raw["id"])
+    version.setdefault("label", "Murattal")
+    return {
+        "id": raw["id"],
+        "name": raw["name"],
+        "arabicName": raw.get("arabicName"),
+        "defaultVersion": raw["id"],
+        "versions": [version],
+    }
+
+
 @lru_cache(maxsize=1)
-def _registry() -> dict[str, dict]:
+def _bundle() -> tuple[list[dict], dict[str, dict]]:
     path = DATA_DIR / "reciters.json"
     data = json.loads(path.read_text(encoding="utf-8"))
-    return {r["id"]: r for r in data["reciters"]}
+    people: list[dict] = []
+    versions: dict[str, dict] = {}
+    for raw in data["reciters"]:
+        person = _as_person(raw)
+        listed = []
+        for ver in person["versions"]:
+            merged = {
+                "personId": person["id"],
+                "name": person["name"],
+                "arabicName": person.get("arabicName"),
+                "label": ver.get("label") or "Murattal",
+                **ver,
+            }
+            versions[merged["id"]] = merged
+            listed.append(merged)
+        people.append({
+            "id": person["id"],
+            "name": person["name"],
+            "arabicName": person.get("arabicName"),
+            "defaultVersion": person.get("defaultVersion") or listed[0]["id"],
+            "versions": listed,
+        })
+    return people, versions
+
+
+def _people() -> list[dict]:
+    return _bundle()[0]
+
+
+def _versions() -> dict[str, dict]:
+    return _bundle()[1]
+
+
+def iter_versions() -> list[dict]:
+    """Flat version records (what preview/render resolve)."""
+    return list(_versions().values())
+
+
+def version_mode(rec: dict) -> str:
+    from app.services.surah_audio import reciter_provider
+    return "continuous" if reciter_provider(rec) else "verses"
 
 
 def list_reciters() -> list[dict]:
     out = []
-    for rid, r in _registry().items():
-        audio_dir = Path(r["audioDirectory"])
+    for person in _people():
+        versions = []
+        cached = 0
+        for ver in person["versions"]:
+            audio_dir = RECITERS_DIR / ver["id"]
+            count = len(list(audio_dir.glob("*.mp3"))) if audio_dir.exists() else 0
+            cached += count
+            versions.append({
+                "id": ver["id"],
+                "label": ver.get("label") or "Murattal",
+                "mode": version_mode(ver),
+            })
         entry = {
-            "id": rid,
-            "name": r["name"],
-            "cachedAudioCount": len(list(audio_dir.glob("*.mp3"))) if audio_dir.exists() else 0,
+            "id": person["id"],
+            "name": person["name"],
+            "defaultVersion": person["defaultVersion"],
+            "cachedAudioCount": cached,
+            "versions": versions,
         }
-        if r.get("arabicName"):
-            entry["arabicName"] = r["arabicName"]
+        if person.get("arabicName"):
+            entry["arabicName"] = person["arabicName"]
         out.append(entry)
     return out
 
 
 def get_reciter(id_: str) -> dict:
-    if id_ not in _registry():
-        raise ReciterError(f"Unknown reciter '{id_}'")
-    return _registry()[id_]
+    versions = _versions()
+    if id_ in versions:
+        return versions[id_]
+    for person in _people():
+        if person["id"] == id_:
+            return versions[person["defaultVersion"]]
+    raise ReciterError(f"Unknown reciter '{id_}'")
 
 
 def ayah_filename(surah: int, ayah: int) -> str:
@@ -56,7 +134,13 @@ def download_ayah(reciter_id: str, surah: int, ayah: int) -> Path:
     if dest.exists() and dest.stat().st_size > 1024:
         return dest
     rec = get_reciter(reciter_id)
-    url = f"{rec['remoteUrl']}/{ayah_filename(surah, ayah)}"
+    remote = (rec.get("remoteUrl") or "").rstrip("/")
+    if not remote:
+        raise ReciterError(
+            f"Recitation '{reciter_id}' has no verse-by-verse files for the "
+            f"same recording. Continuous audio is required for this version."
+        )
+    url = f"{remote}/{ayah_filename(surah, ayah)}"
     dest.parent.mkdir(parents=True, exist_ok=True)
     tmp = dest.with_suffix(".part")
     try:

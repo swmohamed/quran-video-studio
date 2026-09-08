@@ -1,4 +1,4 @@
-import type { EditorSettings, Preset } from "../types";
+import type { BackgroundClip, EditorSettings, Preset } from "../types";
 import { DEFAULT_PLATFORM } from "./formats";
 
 export const DEFAULT_SETTINGS: EditorSettings = {
@@ -9,7 +9,7 @@ export const DEFAULT_SETTINGS: EditorSettings = {
   translation: "en-sahih",
   platform: DEFAULT_PLATFORM,
   resolution: "fhd",
-  quality: "high",
+  quality: "social",
   withLight: true,
   background: {
     id: "night-sky",
@@ -45,43 +45,66 @@ export const DEFAULT_SETTINGS: EditorSettings = {
   fadeMs: 280,
 };
 
-const STORAGE_KEY = "qvs.settings.v2";
+export const SETTINGS_STORAGE_KEY = "qvs.settings.v2";
+export const SETTINGS_SCHEMA_VERSION = 3;
+
+type StoredSettings = {
+  version: number;
+  settings: unknown;
+};
+
+export function migrateSettings(value: unknown): EditorSettings {
+  const payload = unwrapStoredSettings(value);
+  const saved = isPlainObject(payload) ? payload as Partial<EditorSettings> : {};
+  const savedBackground = isPlainObject(saved.background) ? saved.background : undefined;
+  const safeSaved = { ...saved, background: savedBackground };
+  const merged = deepMerge(structuredClone(DEFAULT_SETTINGS), safeSaved);
+
+  if (savedBackground && typeof savedBackground.transitionDuration !== "number") {
+    merged.background.crossfade = true;
+    merged.background.transitionDuration = 0.5;
+  }
+
+  merged.background.clips = normalizeClips(savedBackground?.clips);
+  if (merged.background.clips.length > 0) {
+    // The timeline is canonical. `background.id` remains the legacy fallback only.
+    merged.background.id = merged.background.clips[0].sourceId;
+  } else if (typeof merged.background.id !== "string" || !merged.background.id.trim()) {
+    merged.background.id = DEFAULT_SETTINGS.background.id;
+  }
+
+  return merged;
+}
 
 export function loadSettings(): EditorSettings {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return structuredClone(DEFAULT_SETTINGS);
-    const saved = JSON.parse(raw) as Partial<EditorSettings>;
-    const merged = deepMerge(structuredClone(DEFAULT_SETTINGS), saved);
-    const bg = saved.background as { transitionDuration?: number } | undefined;
-    if (bg && typeof bg.transitionDuration !== "number") {
-      merged.background.crossfade = true;
-      merged.background.transitionDuration = 0.5;
-    }
-    return merged;
+    const raw = localStorage.getItem(SETTINGS_STORAGE_KEY);
+    return raw ? migrateSettings(JSON.parse(raw)) : structuredClone(DEFAULT_SETTINGS);
   } catch {
     return structuredClone(DEFAULT_SETTINGS);
   }
 }
 
-export function saveSettings(s: EditorSettings): void {
+export function saveSettings(settings: EditorSettings): boolean {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(s));
+    const stored: StoredSettings = { version: SETTINGS_SCHEMA_VERSION, settings: migrateSettings(settings) };
+    localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(stored));
+    return true;
   } catch {
-    /* storage unavailable — session-only */
+    return false;
   }
 }
 
 export function applyPreset(base: EditorSettings, preset: Preset): EditorSettings {
   const next = structuredClone(base);
   const merged = deepMerge(structuredClone(DEFAULT_SETTINGS), preset.settings as Partial<EditorSettings>);
-  const clips = base.background.clips ?? [];
+  const clips = normalizeClips(base.background.clips);
   next.background = {
     ...merged.background,
     clips,
     crossfade: base.background.crossfade,
     transitionDuration: base.background.transitionDuration,
-    id: clips.length ? base.background.id : merged.background.id,
+    id: clips[0]?.sourceId ?? merged.background.id,
   };
   next.text = {
     ...merged.text,
@@ -100,6 +123,42 @@ export function applyPreset(base: EditorSettings, preset: Preset): EditorSetting
   return next;
 }
 
+function unwrapStoredSettings(value: unknown): unknown {
+  if (!isPlainObject(value)) return value;
+  if (typeof value.version === "number" && "settings" in value) return value.settings;
+  return value;
+}
+
+function normalizeClips(value: unknown): BackgroundClip[] {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set<string>();
+  const clips: BackgroundClip[] = [];
+
+  for (const item of value) {
+    if (!isPlainObject(item)) continue;
+    const sourceId = stringValue(item.sourceId) ?? stringValue(item.source_id);
+    if (!sourceId) continue;
+    const proposedId = stringValue(item.id) ?? `clip-${clips.length + 1}`;
+    let id = proposedId;
+    for (let suffix = 2; seen.has(id); suffix += 1) id = `${proposedId}-${suffix}`;
+    seen.add(id);
+
+    const trimStart = nonNegativeNumber(item.trimStart) ?? nonNegativeNumber(item.trim_start) ?? 0;
+    const rawEnd = nonNegativeNumber(item.trimEnd) ?? nonNegativeNumber(item.trim_end) ?? 0;
+    const trimEnd = rawEnd === 0 || rawEnd > trimStart ? rawEnd : 0;
+    clips.push({ id, sourceId, trimStart, trimEnd });
+  }
+  return clips;
+}
+
+function stringValue(value: unknown): string | undefined {
+  return typeof value === "string" && value.trim() ? value.trim() : undefined;
+}
+
+function nonNegativeNumber(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined;
+}
+
 function isPlainObject(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
@@ -107,10 +166,10 @@ function isPlainObject(v: unknown): v is Record<string, unknown> {
 function deepMerge<T>(base: T, overlay: Partial<T> | undefined): T {
   if (!overlay) return base;
   const out: Record<string, unknown> = { ...(base as Record<string, unknown>) };
-  for (const [k, v] of Object.entries(overlay as Record<string, unknown>)) {
-    if (v === undefined) continue;
-    const bv = out[k];
-    out[k] = isPlainObject(v) && isPlainObject(bv) ? deepMerge(bv, v) : v;
+  for (const [key, value] of Object.entries(overlay as Record<string, unknown>)) {
+    if (value === undefined) continue;
+    const baseValue = out[key];
+    out[key] = isPlainObject(value) && isPlainObject(baseValue) ? deepMerge(baseValue, value) : value;
   }
   return out as T;
 }

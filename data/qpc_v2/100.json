@@ -1,0 +1,50 @@
+{
+ "surah": 100,
+ "source": "api.quran.com v4 mushaf=1 code_v2 char_type=end",
+ "ayahs": {
+  "1": {
+   "page": 599,
+   "cp": "FCA3"
+  },
+  "2": {
+   "page": 599,
+   "cp": "FCA6"
+  },
+  "3": {
+   "page": 599,
+   "cp": "FCA9"
+  },
+  "4": {
+   "page": 599,
+   "cp": "FCAD"
+  },
+  "5": {
+   "page": 599,
+   "cp": "FCB1"
+  },
+  "6": {
+   "page": 600,
+   "cp": "FC45"
+  },
+  "7": {
+   "page": 600,
+   "cp": "FC4A"
+  },
+  "8": {
+   "page": 600,
+   "cp": "FC4F"
+  },
+  "9": {
+   "page": 600,
+   "cp": "FC58"
+  },
+  "10": {
+   "page": 600,
+   "cp": "FC5D"
+  },
+  "11": {
+   "page": 600,
+   "cp": "FC63"
+  }
+ }
+}

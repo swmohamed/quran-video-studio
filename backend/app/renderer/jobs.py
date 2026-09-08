@@ -27,7 +27,7 @@ from app.renderer import audio as raudio
 from app.renderer import background as rbg
 from app.renderer import bg_timeline as bgtl
 from app.renderer import text as rtext
-from app.renderer.encode import EncodeError, run_encode
+from app.renderer.encode import EncodeError, run_encode, run_prores_encode
 from app.renderer.timeline import Segment, total_duration
 from app.services import reciters as recsvc
 from app.services import surah_audio
@@ -51,6 +51,9 @@ class Job:
     result: dict[str, Any] | None = None
     proc: subprocess.Popen | None = None
     cancel_requested: bool = False
+    started_at: float | None = None
+    finished_at: float | None = None
+    diagnostics: list[str] = field(default_factory=list)
     lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
 
     def snapshot(self) -> dict[str, Any]:
@@ -62,11 +65,37 @@ class Job:
             "detail": self.detail,
             "error": self.error,
             "result": self.result,
+            "queuePosition": _queue_position(self),
+            "createdAt": self.created_at,
+            "startedAt": self.started_at,
+            "finishedAt": self.finished_at,
+            "diagnostics": list(self.diagnostics),
         }
 
 
 _jobs: dict[str, Job] = {}
 _jobs_lock = threading.Lock()
+_render_slot = threading.Semaphore(1)
+MAX_JOB_HISTORY = 100
+JOB_TTL_SECONDS = 24 * 60 * 60
+
+
+def _prune_jobs() -> None:
+    """Caller must hold _jobs_lock."""
+    now = time.time()
+    terminal = [j for j in _jobs.values() if j.state in ("succeeded", "failed", "canceled")]
+    expired = {j.id for j in terminal if now - (j.finished_at or j.created_at) > JOB_TTL_SECONDS}
+    excess = sorted((j for j in terminal if j.id not in expired), key=lambda j: j.finished_at or j.created_at)[:-MAX_JOB_HISTORY]
+    for jid in expired | {j.id for j in excess}:
+        _jobs.pop(jid, None)
+
+
+def _queue_position(job: Job) -> int | None:
+    if job.state != "queued":
+        return None
+    with _jobs_lock:
+        queued = sorted((j for j in _jobs.values() if j.state == "queued"), key=lambda j: j.created_at)
+    return next((i + 1 for i, item in enumerate(queued) if item.id == job.id), None)
 
 STAGE_WEIGHTS = [
     ("prepare", 0.04),
@@ -81,17 +110,20 @@ STAGE_WEIGHTS = [
 def create_job(req: RenderRequest) -> Job:
     job = Job(id=uuid.uuid4().hex[:12], request=req)
     with _jobs_lock:
+        _prune_jobs()
         _jobs[job.id] = job
     threading.Thread(target=_run, args=(job,), daemon=True).start()
     return job
 
 
 def get_job(job_id: str) -> Job | None:
-    return _jobs.get(job_id)
+    with _jobs_lock:
+        _prune_jobs()
+        return _jobs.get(job_id)
 
 
 def cancel_job(job_id: str) -> bool:
-    job = _jobs.get(job_id)
+    job = get_job(job_id)
     if not job or job.state not in ("queued", "running"):
         return False
     job.cancel_requested = True
@@ -103,6 +135,7 @@ def cancel_job(job_id: str) -> bool:
             pass
     job.state = "canceled"
     job.stage = "Canceled"
+    job.finished_at = time.time()
     return True
 
 
@@ -116,12 +149,26 @@ def _stage_progress(job: Job, stage_key: str) -> float:
 
 
 def _update(job: Job, stage_key: str, label: str, frac: float, detail: str = "") -> None:
+    _check_cancel(job)
     base = _stage_progress(job, stage_key)
     weight = dict(STAGE_WEIGHTS)[stage_key]
     job.stage = label
     job.detail = detail
-    job.progress = min(0.999, base + weight * max(0.0, min(1.0, frac)))
-    _check_cancel(job)
+    # Optional deliverables share the encode budget. Never display a completed
+    # main encode as 99% and then jump back to 35% for the Light copy/master.
+    copies = 1 + int(job.request.withLight and job.request.resolution != "light") + int(job.request.archivalMaster)
+    if stage_key == "encode":
+        copy_index = 0
+        if label == "Encoding Light copy":
+            copy_index = 1
+        elif label == "Encoding archival master":
+            copy_index = copies - 1
+        frac = (copy_index + max(0.0, min(1.0, frac))) / copies
+    if stage_key == "verify" and copies > 1:
+        # Primary verification runs before optional encodes; reserve the final
+        # verification progress for after every requested file is finished.
+        base, weight, frac = _stage_progress(job, "encode"), dict(STAGE_WEIGHTS)["encode"], 1 / copies
+    job.progress = min(0.999, max(job.progress, base + weight * max(0.0, min(1.0, frac))))
 
 
 def _check_cancel(job: Job) -> None:
@@ -141,12 +188,76 @@ def _save_rgba_png(img: Any, path: Path) -> None:
     img.save(path, format="PNG", compress_level=1)
 
 
+def _ratio(value: Any) -> float:
+    try:
+        left, right = str(value).split("/", 1)
+        return float(left) / float(right) if float(right) else 0.0
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _verify_output(path: Path, width: int, height: int, total: float) -> tuple[dict, dict, float, list[str]]:
+    info = tools.probe_json(path)
+    streams = info.get("streams", [])
+    v = next((s for s in streams if s.get("codec_type") == "video"), None)
+    a = next((s for s in streams if s.get("codec_type") == "audio"), None)
+    if v is None or a is None:
+        raise JobError("Rendered file is missing a video or audio stream.")
+    checks = [
+        (v.get("codec_name") == "h264", f"Unexpected video codec: {v.get('codec_name')}"),
+        (v.get("pix_fmt") == "yuv420p", f"Unexpected pixel format: {v.get('pix_fmt')}"),
+        (v.get("sample_aspect_ratio") == "1:1", "Video must use square pixels."),
+        (v.get("color_range") == "tv", "Video must declare limited-range delivery color."),
+        (int(v.get("width", 0)) == width and int(v.get("height", 0)) == height,
+         f"Unexpected resolution: {v.get('width')}x{v.get('height')}"),
+        (abs(_ratio(v.get("avg_frame_rate")) - 30.0) < 0.05, f"Unexpected frame rate: {v.get('avg_frame_rate')}"),
+        (v.get("color_space") == "bt709" and v.get("color_transfer") == "bt709" and v.get("color_primaries") == "bt709",
+         "Video is missing required BT.709 color tags."),
+        (a.get("codec_name") == "aac", f"Unexpected audio codec: {a.get('codec_name')}"),
+        (int(a.get("sample_rate", 0)) == 44100, f"Unexpected audio sample rate: {a.get('sample_rate')}"),
+        (int(a.get("channels", 0)) == 2, f"Unexpected audio channels: {a.get('channels')}"),
+        (abs(float(v.get("start_time", 0) or 0)) <= 0.08, f"Video start time is {v.get('start_time')}"),
+        (abs(float(a.get("start_time", 0) or 0)) <= 0.08, f"Audio start time is {a.get('start_time')}"),
+    ]
+    for ok, message in checks:
+        if not ok:
+            raise JobError(message)
+    final_dur = float(info["format"]["duration"])
+    if abs(final_dur - total) > 0.75:
+        raise JobError(f"Duration mismatch: video {final_dur:.2f}s vs expected {total:.2f}s")
+    warnings: list[str] = []
+    if v.get("nb_frames") not in (None, "N/A"):
+        expected_frames = round(total * 30)
+        if abs(int(v["nb_frames"]) - expected_frames) > 2:
+            raise JobError(f"Unexpected frame count: {v['nb_frames']} vs {expected_frames}")
+    else:
+        warnings.append("ffprobe did not expose a video frame count.")
+    return v, a, final_dur, warnings
+
+
+def _output_geometry(platform: str, resolution: str) -> tuple[int, int, float]:
+    """Output size plus the scale for effects authored on the base canvas."""
+    base_w, base_h = platform_dims(platform)
+    if resolution == "uhd":
+        return base_w * 2, base_h * 2, 2.0
+    if resolution == "light":
+        return base_w // 2, base_h // 2, 0.5
+    return base_w, base_h, 1.0
+
+
 def _run(job: Job) -> None:
     req = job.request
     tmp = TEMP_DIR / job.id
+    output_paths: list[Path] = []
+    slot_acquired = False
     try:
+        while not _render_slot.acquire(timeout=0.25):
+            _check_cancel(job)
+        slot_acquired = True
+        _check_cancel(job)
         tmp.mkdir(parents=True, exist_ok=True)
         job.state = "running"
+        job.started_at = time.time()
         _update(job, "prepare", "Preparing", 0.3, "Validating request")
 
         count = req.toAyah - req.fromAyah + 1
@@ -156,11 +267,7 @@ def _run(job: Job) -> None:
         recsvc.get_reciter(req.reciter)
         translation_meta = get_translation(req.translation)
         bgtl.resolve_clips(req.background)
-        out_w, out_h = platform_dims(req.platform)
-        if req.resolution == "uhd":
-            out_w, out_h = out_w * 2, out_h * 2
-        elif req.resolution == "light":
-            out_w, out_h = out_w // 2, out_h // 2
+        out_w, out_h, blur_scale = _output_geometry(req.platform, req.resolution)
         ty_scale = rtext.composition_scale(out_w, out_h)
         # FHD matches Preview at native 1080×1920. LIGHT still supersamples.
         ss = rtext.text_supersample(req.resolution, req.text.arabic.size)
@@ -263,19 +370,25 @@ def _run(job: Job) -> None:
 
         # --- background + audio inputs (single continuous track) ---
         _update(job, "encode", "Encoding video", 0.0, "Starting FFmpeg")
-        bg_args = bgtl.prepare_input_args(req.background, total, tmp, out_w, out_h)
-        bg_filter = rbg.background_filter(req.background, out_w, out_h)
+        def register(proc: subprocess.Popen) -> None:
+            job.proc = proc
+            if job.cancel_requested:
+                proc.kill()
+
+        bg_args = bgtl.prepare_input_args(req.background, total, tmp, out_w, out_h, register_proc=register)
+        _check_cancel(job)
+        bg_filter = rbg.background_filter(
+            req.background, out_w, out_h, blur_scale=blur_scale,
+        )
         stamp = time.strftime("%Y%m%d-%H%M%S")
         surah_name = _slug(get_surah_name(req.surah))
-        out_name = f"{surah_name}-{req.surah}-{req.fromAyah}-{req.toAyah}-{req.reciter}-{stamp}.mp4"
+        out_name = f"{surah_name}-{req.surah}-{req.fromAyah}-{req.toAyah}-{req.reciter}-{stamp}-{job.id}.mp4"
         out_path = OUTPUT_DIR / out_name
+        output_paths.append(out_path)
 
         def on_encode_progress(frac: float) -> None:
             _update(job, "encode", "Encoding video", frac,
                     f"{int(frac * 100)}% \u00b7 {int(total * frac)}s of {int(total)}s")
-
-        def register(proc: subprocess.Popen) -> None:
-            job.proc = proc
 
         run_encode(
             bg_filter, bg_args, combined_wav, persistent_png, segments,
@@ -283,34 +396,18 @@ def _run(job: Job) -> None:
             on_encode_progress, register,
             quality=req.quality,
             overlay_scale=(out_w, out_h) if ss > 1 else None,
+            fade=req.fadeMs / 1000.0,
         )
 
         # --- verify ---
         _update(job, "verify", "Verifying output", 0.3, "ffprobe checks")
-        info = tools.probe_json(out_path)
-        streams = info.get("streams", [])
-        v = next((s for s in streams if s.get("codec_type") == "video"), None)
-        a = next((s for s in streams if s.get("codec_type") == "audio"), None)
-        if v is None or a is None:
-            raise JobError("Rendered file is missing a video or audio stream.")
-        if v.get("codec_name") != "h264":
-            raise JobError(f"Unexpected video codec: {v.get('codec_name')}")
-        if a.get("codec_name") != "aac":
-            raise JobError(f"Unexpected audio codec: {a.get('codec_name')}")
-        if int(v.get("width", 0)) != out_w or int(v.get("height", 0)) != out_h:
-            raise JobError(f"Unexpected resolution: {v.get('width')}x{v.get('height')}")
-        final_dur = float(info["format"]["duration"])
-        if abs(final_dur - total) > 0.75:
-            raise JobError(
-                f"Duration mismatch: video {final_dur:.2f}s vs expected {total:.2f}s"
-            )
+        v, a, final_dur, probe_warnings = _verify_output(out_path, out_w, out_h, total)
         _update(job, "verify", "Verifying output", 1.0, "All checks passed")
 
         # --- optional Light copy (540-class) for WhatsApp / small players ---
         light_result: dict = {}
         if req.withLight and req.resolution != "light":
-            base_w, base_h = platform_dims(req.platform)
-            lw, lh = base_w // 2, base_h // 2
+            lw, lh, light_blur_scale = _output_geometry(req.platform, "light")
             lty = rtext.composition_scale(lw, lh)
             lss = rtext.text_supersample("light", req.text.arabic.size)
             lovw, lovh = lw * lss, lh * lss
@@ -338,7 +435,10 @@ def _run(job: Job) -> None:
                                      duration=seg.duration, start=seg.start, end=seg.end, card_path=lc))
             lout_name = out_name.replace(".mp4", "-light.mp4")
             lout_path = OUTPUT_DIR / lout_name
-            lbg_filter = rbg.background_filter(req.background, lw, lh)
+            output_paths.append(lout_path)
+            lbg_filter = rbg.background_filter(
+                req.background, lw, lh, blur_scale=light_blur_scale,
+            )
             run_encode(
                 lbg_filter, bg_args, combined_wav, lpersist, lsegs,
                 total, lout_path,
@@ -347,13 +447,10 @@ def _run(job: Job) -> None:
                 register,
                 quality=req.quality,
                 overlay_scale=(lw, lh),
+                fade=req.fadeMs / 1000.0,
             )
-            linfo = tools.probe_json(lout_path)
-            lv = next((s for s in linfo.get("streams", []) if s.get("codec_type") == "video"), None)
-            if lv is None or int(lv.get("width", 0)) != lw or int(lv.get("height", 0)) != lh:
-                raise JobError(f"Light copy resolution unexpected: {(lv or {}).get('width')}x{(lv or {}).get('height')}")
-            if abs(float(linfo["format"]["duration"]) - total) > 0.75:
-                raise JobError("Light copy duration mismatch")
+            _lv, _la, _ldur, light_probe_warnings = _verify_output(lout_path, lw, lh, total)
+            probe_warnings.extend(f"Light copy: {warning}" for warning in light_probe_warnings)
             light_result = {
                 "lightFilename": lout_name,
                 "lightUrl": f"/static/output/{lout_name}",
@@ -363,13 +460,14 @@ def _run(job: Job) -> None:
             # --- single MP4 containing BOTH video tracks (normal + light) ---
             d_name = out_name.replace(".mp4", "-dual.mp4")
             d_path = OUTPUT_DIR / d_name
+            output_paths.append(d_path)
             mux = tools.run(
                 ["-i", str(out_path), "-i", str(lout_path),
                  "-map", "0:v:0", "-map", "0:a:0", "-map", "1:v:0",
                  "-c", "copy",
                  "-disposition:v:0", "default",
                  "-metadata:s:v:0", f"title=HD {out_w}x{out_h}",
-                 "-metadata:s:v:1", "title=Light {lw}x{lh}",
+                 "-metadata:s:v:1", f"title=Light {lw}x{lh}",
                  "-movflags", "+faststart", "-y", str(d_path)],
                 timeout=300,
             )
@@ -382,6 +480,25 @@ def _run(job: Job) -> None:
             })
             _update(job, "encode", "Encoding Light copy", 1.0)
 
+        warnings, audio_metrics = raudio.quality_warnings(combined_wav)
+        warnings = probe_warnings + warnings
+        archival_result: dict[str, Any] = {}
+        if req.archivalMaster:
+            master_name = out_name.replace(".mp4", "-master.mov")
+            master_path = OUTPUT_DIR / master_name
+            output_paths.append(master_path)
+            run_prores_encode(
+                bg_filter, bg_args, combined_wav, persistent_png, segments, total, master_path,
+                req.fadeMs / 1000.0, req.archivalProfile,
+                overlay_scale=(out_w, out_h) if ss > 1 else None,
+                register_proc=register,
+                on_progress=lambda f: _update(job, "encode", "Encoding archival master", f,
+                                              f"ProRes master {int(f * 100)}%"),
+            )
+            archival_result = {"masterFilename": master_name, "masterUrl": f"/static/output/{master_name}",
+                               "masterSizeBytes": master_path.stat().st_size, "masterCodec": "prores"}
+
+        _check_cancel(job)
         job.result = {
             "filename": out_name,
             "url": f"/static/output/{out_name}",
@@ -393,6 +510,9 @@ def _run(job: Job) -> None:
             "platform": req.platform,
             "resolutionTier": req.resolution,
             "quality": req.quality,
+            "fadeMs": req.fadeMs,
+            "warnings": warnings,
+            "audioMetrics": audio_metrics,
             "videoCodec": v.get("codec_name"),
             "audioCodec": a.get("codec_name"),
             "surah": req.surah,
@@ -406,6 +526,7 @@ def _run(job: Job) -> None:
                 for s in segments
             ],
             **light_result,
+            **archival_result,
         }
         job.state = "succeeded"
         job.stage = "Done"
@@ -436,10 +557,12 @@ def _run(job: Job) -> None:
         except Exception:
             pass  # diagnostics must never fail the render
     except JobError as exc:
+        job.diagnostics.append(str(exc))
         job.state = "failed" if not job.cancel_requested else "canceled"
         job.error = str(exc)
         job.stage = "Canceled" if job.cancel_requested else "Failed"
     except EncodeError as exc:
+        job.diagnostics.append(str(exc))
         if job.cancel_requested:
             job.state = "canceled"
             job.stage = "Canceled"
@@ -448,12 +571,19 @@ def _run(job: Job) -> None:
             job.stage = "Encoding failed"
             job.error = str(exc)
     except Exception as exc:  # noqa: BLE001
-        job.state = "failed"
-        job.stage = "Failed"
-        job.error = f"{type(exc).__name__}: {exc}"
+        job.diagnostics.append(f"{type(exc).__name__}: {exc}")
+        job.state = "canceled" if job.cancel_requested else "failed"
+        job.stage = "Canceled" if job.cancel_requested else "Failed"
+        job.error = None if job.cancel_requested else f"{type(exc).__name__}: {exc}"
     finally:
         job.proc = None
+        job.finished_at = time.time() if job.state in ("succeeded", "failed", "canceled") else None
+        if job.state != "succeeded":
+            for path in output_paths:
+                path.unlink(missing_ok=True)
         shutil.rmtree(tmp, ignore_errors=True)
+        if slot_acquired:
+            _render_slot.release()
 
 
 def get_surah_name(n: int) -> str:

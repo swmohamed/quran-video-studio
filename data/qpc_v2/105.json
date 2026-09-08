@@ -1,0 +1,26 @@
+{
+ "surah": 105,
+ "source": "api.quran.com v4 mushaf=1 code_v2 char_type=end",
+ "ayahs": {
+  "1": {
+   "page": 601,
+   "cp": "FC84"
+  },
+  "2": {
+   "page": 601,
+   "cp": "FC8A"
+  },
+  "3": {
+   "page": 601,
+   "cp": "FC8F"
+  },
+  "4": {
+   "page": 601,
+   "cp": "FC94"
+  },
+  "5": {
+   "page": 601,
+   "cp": "FC98"
+  }
+ }
+}

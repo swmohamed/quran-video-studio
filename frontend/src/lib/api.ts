@@ -4,11 +4,16 @@ import type {
   BackgroundEntry,
   FontCatalog,
   HealthReport,
+  AiSettingsPublic,
   JobSnapshot,
   Preset,
   PreviewTimeline,
+  PreviewLayout,
+  PreviewLayoutRequest,
   Reciter,
   StockItem,
+  BackgroundSetResult,
+  BackgroundStyle,
   SurahMeta,
   TranslationMeta,
 } from "../types";
@@ -22,9 +27,23 @@ async function json<T>(res: Response): Promise<T> {
     } catch {
       /* keep default */
     }
-    throw new Error(msg);
+    throw Object.assign(new Error(msg), { status: res.status });
   }
   return res.json() as Promise<T>;
+}
+
+function previewLayout(res: Response): Promise<PreviewLayout> {
+  return json<Record<string, number>>(res).then((raw) => ({
+    cardLeft: raw.cardLeft ?? raw.card_left,
+    cardTop: raw.cardTop ?? raw.card_top,
+    cardWidth: raw.cardWidth ?? raw.card_w,
+    cardHeight: raw.cardHeight ?? raw.card_h,
+    innerTop: raw.innerTop ?? raw.inner_top,
+    innerHeight: raw.innerHeight ?? raw.inner_h,
+    arabicFontSize: raw.arabicFontSize ?? raw.ar_size,
+    translationFontSize: raw.translationFontSize ?? raw.tr_size,
+    headerBottom: raw.headerBottom ?? raw.header_bottom,
+  }));
 }
 
 export const api = {
@@ -53,12 +72,15 @@ export const api = {
     orientation: string,
     kind: "image" | "video",
     audioDuration?: number | null,
+    resolution: "light" | "fhd" | "uhd" = "fhd",
+    signal?: AbortSignal,
   ) => {
     const dur =
       audioDuration != null && audioDuration > 0 ? `&audioDuration=${encodeURIComponent(String(audioDuration))}` : "";
     return fetch(
       `/api/stock/search?q=${encodeURIComponent(q)}&provider=${provider}` +
-        `&orientation=${orientation}&kind=${kind}${dur}`,
+        `&orientation=${orientation}&kind=${kind}&resolution=${resolution}${dur}`,
+      { signal },
     ).then((r) => json<{ provider: string; kind: string; items: StockItem[] }>(r));
   },
   audioDuration: (req: { surah: number; fromAyah: number; toAyah: number; reciter: string }) =>
@@ -84,11 +106,66 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(settings),
     }).then((r) => json<{ jobId: string }>(r)),
-  previewTimeline: (req: { surah: number; fromAyah: number; toAyah: number; reciter: string }) =>
+  backgroundSet: (req: {
+    style: BackgroundStyle;
+    platform: string;
+    audioDuration?: number | null;
+    excludeIds?: string[];
+    replaceIndex?: number;
+    familyId?: string;
+    rotate?: number;
+    useAi?: boolean;
+    categories?: string[];
+    traits?: string[];
+  }) =>
+    fetch("/api/background-sets", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        style: req.style,
+        platform: req.platform,
+        audioDuration: req.audioDuration ?? undefined,
+        excludeIds: req.excludeIds ?? [],
+        replaceIndex: req.replaceIndex,
+        familyId: req.familyId,
+        rotate: req.rotate ?? 0,
+        useAi: req.useAi ?? false,
+        categories: req.categories ?? [],
+        traits: req.traits ?? [],
+      }),
+    }).then((r) => json<BackgroundSetResult>(r)),
+  aiSettings: () => fetch("/api/ai/settings").then((r) => json<AiSettingsPublic>(r)),
+  saveAiSettings: (patch: Partial<AiSettingsPublic> & { apiKey?: string }) =>
+    fetch("/api/ai/settings", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(patch),
+    }).then((r) => json<AiSettingsPublic>(r)),
+  testAi: (patch: {
+    provider?: AiSettingsPublic["provider"];
+    baseUrl?: string;
+    protocol?: AiSettingsPublic["protocol"];
+    model?: string;
+    apiKey?: string;
+  }) =>
+    fetch("/api/ai/test", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(patch),
+    }).then((r) => json<{ ok: boolean; message: string; protocol?: string; endpoint?: string }>(r)),
+  previewLayout: (req: PreviewLayoutRequest, signal?: AbortSignal) =>
+    fetch("/api/preview/layout", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(req),
+      signal,
+    }).then(previewLayout),
+  previewTimeline: (req: { surah: number; fromAyah: number; toAyah: number; reciter: string }, signal?: AbortSignal) =>
     fetch("/api/preview/timeline", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(req),
+      signal,
     }).then((r) => json<PreviewTimeline>(r)),
   job: (id: string) => fetch(`/api/render/${id}`).then((r) => json<JobSnapshot>(r)),
   cancelJob: (id: string) =>

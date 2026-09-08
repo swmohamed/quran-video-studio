@@ -16,7 +16,6 @@ Verdicts:
 
 Usage: python tests/profile_reciters.py [surah_number]
 """
-import json
 import subprocess
 import sys
 from pathlib import Path
@@ -24,14 +23,15 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, ".")
-from app.core.config import RECITERS_DIR, ROOT  # noqa: E402
+from app.core.config import RECITERS_DIR  # noqa: E402
 from app.core.ffmpeg import tools  # noqa: E402
+from app.services import reciters as recsvc  # noqa: E402
 from app.services import surah_audio  # noqa: E402
 
 SURAH = int(sys.argv[1]) if len(sys.argv) > 1 else 89
 N_FROM, N_TO = 1, 7
 SR, FT = 44100, 0.01
-reciters = json.loads((ROOT / "data" / "reciters.json").read_text(encoding="utf-8"))["reciters"]
+reciters = recsvc.iter_versions()
 
 
 def decode(p: Path) -> np.ndarray:

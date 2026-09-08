@@ -1,4 +1,4 @@
-import type { BackgroundClip, BackgroundEntry, BackgroundSettings, PreviewTimeline } from "../types";
+import type { AudioDuration, BackgroundClip, BackgroundEntry, BackgroundSettings, PreviewTimeline } from "../types";
 
 export const IMAGE_DEFAULT_S = 8;
 export const DEFAULT_XFADE_S = 0.5;
@@ -38,9 +38,53 @@ export function clampTrim(start: number, end: number, srcDur: number): { trimSta
   return { trimStart, trimEnd };
 }
 
-export function makeClip(entry: BackgroundEntry): BackgroundClip {
+export function makeClip(entry: BackgroundEntry, usedSeconds?: number): BackgroundClip {
   const src = sourceDuration(entry);
-  return { id: newClipId(), sourceId: entry.id, trimStart: 0, trimEnd: src };
+  let end = src;
+  if (typeof usedSeconds === "number" && usedSeconds > 0) {
+    end = Math.min(src, Math.max(MIN_CLIP_S, usedSeconds));
+  }
+  return { id: newClipId(), sourceId: entry.id, trimStart: 0, trimEnd: end };
+}
+
+/** Trim each clip to its ayah length so sequence offsets stay on the ayah clock. */
+export function makeAyahClips(
+  pairs: { entry: BackgroundEntry; seconds: number }[],
+  crossfade: boolean,
+  requested?: number,
+): BackgroundClip[] {
+  if (!pairs.length) return [];
+  const xf = crossfade ? clampXfadeRequested(requested) : 0;
+  return pairs.map((p, i) => {
+    const extra = xf > 0 && i < pairs.length - 1 ? xf : 0;
+    return makeClip(p.entry, p.seconds + extra);
+  });
+}
+
+export function ayahClipSeconds(dur: AudioDuration | null | undefined, ayah: number): number | null {
+  if (!dur?.segments?.length) return null;
+  const i = dur.segments.findIndex((s) => s.ayah === ayah);
+  if (i < 0) return null;
+  const s = dur.segments[i];
+  if (typeof s.duration === "number" && s.duration > 0) return s.duration;
+  const start = s.at ?? 0;
+  const next = dur.segments[i + 1];
+  const end = typeof next?.at === "number" ? next.at : dur.duration;
+  const d = end - start;
+  return d > 0 ? d : null;
+}
+
+export function ayahDurationHints(
+  dur: AudioDuration | null | undefined,
+  fromAyah: number,
+  toAyah: number,
+): { ayah: number; duration: number }[] {
+  const out: { ayah: number; duration: number }[] = [];
+  for (let a = fromAyah; a <= toAyah; a++) {
+    const seconds = ayahClipSeconds(dur, a);
+    if (seconds != null) out.push({ ayah: a, duration: seconds });
+  }
+  return out;
 }
 
 export function clipUsedDuration(clip: BackgroundClip, entry: BackgroundEntry | undefined): number {

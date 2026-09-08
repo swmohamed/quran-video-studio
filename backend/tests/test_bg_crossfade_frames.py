@@ -80,7 +80,7 @@ print(f"xfade={xf:.3f}s  sequence={expect:.3f}s")
 
 tmp = Path("temp") / "bg_crossfade"
 tmp.mkdir(parents=True, exist_ok=True)
-out = tmp / "sequence.mp4"
+out = tmp / "sequence.mkv"
 bgtl.compose_sequence(resolved, True, out, 540, 960, "center", 0.5)
 got = tools.probe_duration(out)
 print(f"composed {got:.3f}s")

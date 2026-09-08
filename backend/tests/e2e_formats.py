@@ -102,7 +102,7 @@ _rq.get = fake_requests_get
 stocksvc._keys = lambda: {"pexels": "test-key", "pixabay": "test-key"}
 try:
     pex_img = stocksvc.search("pexels", "ocean", "portrait", "image")
-    check("pexels image parse", len(pex_img) == 1 and pex_img[0]["url"] == "l.jpg"
+    check("pexels image parse (original source)", len(pex_img) == 1 and pex_img[0]["url"] == "o.jpg"
           and pex_img[0]["author"] == "T", str(pex_img[0]))
     pex_vid = stocksvc.search("pexels", "ocean", "portrait", "video")
     check("pexels video parse (highest-resolution mp4)",

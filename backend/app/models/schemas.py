@@ -89,8 +89,10 @@ class RenderRequest(BaseModel):
     translation: str = "en-sahih"
     platform: Literal["tiktok", "shorts", "reels", "youtube", "portrait", "square"] = "tiktok"
     resolution: Literal["light", "fhd", "uhd"] = "fhd"  # 0.5x / 1x / 2x of platform dims
-    quality: Literal["max", "high", "small"] = "high"  # x264 trade-off tiers
+    quality: Literal["max", "social", "high", "small"] = "high"  # x264 trade-off tiers
     withLight: bool = False  # also emit a 540-class copy for WhatsApp/small players
+    archivalMaster: bool = False  # optional ProRes 422 HQ master (.mov)
+    archivalProfile: Literal["prores_hq", "prores_4444"] = "prores_hq"
     background: BackgroundSettings = BackgroundSettings()
     text: TextSettings = TextSettings()
     fadeMs: int = Field(280, ge=120, le=600)
@@ -101,3 +103,51 @@ class PreviewTimelineRequest(BaseModel):
     fromAyah: int = Field(..., ge=1)
     toAyah: int = Field(..., ge=1)
     reciter: str = "alafasy"
+
+
+class AyahDurationHint(BaseModel):
+    ayah: int = Field(..., ge=1)
+    duration: float = Field(..., ge=0)
+
+
+class VisualMatchRequest(BaseModel):
+    surah: int = Field(..., ge=1, le=114)
+    fromAyah: int = Field(..., ge=1)
+    toAyah: int = Field(..., ge=1)
+    translation: str = "en-sahih"
+    platform: Literal["tiktok", "shorts", "reels", "youtube", "portrait", "square"] = "tiktok"
+    audioDuration: float | None = None
+    excludeIds: list[str] = Field(default_factory=list)
+    ayahDurations: list[AyahDurationHint] = Field(default_factory=list)
+    replaceAyah: int | None = Field(default=None, ge=1)
+    useAi: bool = False
+
+
+class BackgroundSetRequest(BaseModel):
+    style: Literal["nature", "symbolic", "mixed", "dark_cinematic"] = "nature"
+    platform: Literal["tiktok", "shorts", "reels", "youtube", "portrait", "square"] = "tiktok"
+    audioDuration: float | None = None
+    excludeIds: list[str] = Field(default_factory=list)
+    replaceIndex: int | None = Field(default=None, ge=0, le=2)
+    familyId: str | None = None
+    rotate: int = Field(0, ge=0)
+    useAi: bool = False
+    categories: list[str] = Field(default_factory=list)
+    traits: list[str] | None = None
+
+
+class AiSettingsUpdate(BaseModel):
+    enabled: bool | None = None
+    provider: Literal["openai", "anthropic", "custom"] | None = None
+    baseUrl: str | None = None
+    protocol: Literal["auto", "openai_responses", "openai_chat", "anthropic_messages"] | None = None
+    model: str | None = None
+    apiKey: str | None = None
+
+
+class AiTestRequest(BaseModel):
+    provider: Literal["openai", "anthropic", "custom"] | None = None
+    baseUrl: str | None = None
+    protocol: Literal["auto", "openai_responses", "openai_chat", "anthropic_messages"] | None = None
+    model: str | None = None
+    apiKey: str | None = None

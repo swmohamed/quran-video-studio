@@ -190,3 +190,32 @@ def build_continuous(
     combined = np.concatenate(chunks, axis=0)
     _write_wav(combined, out_wav)
     return spans, t
+
+
+def quality_warnings(path: Path) -> tuple[list[str], dict[str, float]]:
+    """Analyze the render source for actionable audio defects (non-fatal)."""
+    x = _decode(path)
+    mono = x.mean(axis=1)
+    peak = float(np.max(np.abs(x))) if x.size else 0.0
+    peak_db = 20.0 * np.log10(max(peak, 1e-9))
+    rms = float(np.sqrt(np.mean(mono ** 2))) if mono.size else 0.0
+    rms_db = 20.0 * np.log10(max(rms, 1e-9))
+    frame_n = max(1, int(SR * 0.05))
+    levels = _frame_db(mono, frame_n)
+    silence_ratio = float(np.mean(levels < -55.0)) if levels.size else 1.0
+    warnings: list[str] = []
+    if peak >= 0.999:
+        warnings.append("Audio peak reaches 0 dBFS; clipping may be present.")
+    elif peak_db > -1.0:
+        warnings.append(f"Audio headroom is low ({peak_db:.1f} dBFS peak).")
+    if rms_db < -32.0:
+        warnings.append(f"Audio is unusually quiet ({rms_db:.1f} dBFS RMS).")
+    elif rms_db > -10.0:
+        warnings.append(f"Audio is unusually loud ({rms_db:.1f} dBFS RMS).")
+    if silence_ratio > 0.35:
+        warnings.append(f"Audio contains {silence_ratio * 100:.0f}% near-silence.")
+    return warnings, {
+        "peakDbfs": round(float(peak_db), 2),
+        "rmsDbfs": round(float(rms_db), 2),
+        "silenceRatio": round(silence_ratio, 4),
+    }

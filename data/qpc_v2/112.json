@@ -1,0 +1,22 @@
+{
+ "surah": 112,
+ "source": "api.quran.com v4 mushaf=1 code_v2 char_type=end",
+ "ayahs": {
+  "1": {
+   "page": 604,
+   "cp": "FC45"
+  },
+  "2": {
+   "page": 604,
+   "cp": "FC48"
+  },
+  "3": {
+   "page": 604,
+   "cp": "FC4D"
+  },
+  "4": {
+   "page": 604,
+   "cp": "FC53"
+  }
+ }
+}

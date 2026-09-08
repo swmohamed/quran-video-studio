@@ -1,35 +1,34 @@
-# ---- Node / frontend ----
+# Build artifacts
 frontend/node_modules/
 frontend/dist/
 frontend/tsconfig.tsbuildinfo
-*.local
 
-# ---- Python / backend ----
+# Python
 backend/.venv/
 __pycache__/
 *.pyc
-*.pyo
 .pytest_cache/
 
-# ---- Runtime data (auto-created, never commit) ----
+# Runtime data
 output/
 temp/
 uploads/
 backgrounds/
 audio/
-data/translations/
-data/qdc_timings/
-data/stock_names.json
 data/stock_keys.json
-data/qpc_v2/
-fonts/qpc-v2/
-frontend.log
-backend.log
-vite.log
+data/background_metadata.json
+data/ai_settings.json
+data/stock_names.json
+data/tafsir/**/*.json
+audio/reciters/*/
+!audio/reciters/.gitkeep
 
-# ---- OS / editor ----
+# QCF v2 page fonts (downloaded on demand from Quran.com CDN)
+fonts/qpc-v2/
+
+# OS
 Thumbs.db
 .DS_Store
-*.swp
-.vscode/
-.idea/
+
+# Local process logs
+*.log

@@ -4,6 +4,7 @@ import type {
   BackgroundSettings,
   SurahMeta,
   TextSettings,
+  PreviewLayout,
 } from "../../types";
 import { compositionScale } from "../../lib/formats";
 import {
@@ -16,6 +17,8 @@ import {
 } from "../../lib/bgTimeline";
 import { ensureQpcFont, isQpcReady, qpcFamily } from "../../lib/qpcFonts";
 import { useEffect, useMemo, useRef, useState } from "react";
+import type { CSSProperties } from "react";
+import { HighQualityVideo } from "./HighQualityVideo";
 
 /**
  * HTML replica of the server-side render composition. Authored in 1080×1920
@@ -106,6 +109,11 @@ export function VersePreview({
   playhead = 0,
   audioDuration = 0,
   playing = false,
+  layout,
+  translationLanguageCode,
+  translationDirection,
+  fadeMs = 120,
+  fadingOut = false,
 }: {
   surahMeta: SurahMeta | undefined;
   ayah: Ayah | undefined;
@@ -119,6 +127,11 @@ export function VersePreview({
   playhead?: number;
   audioDuration?: number;
   playing?: boolean;
+  layout?: PreviewLayout | null;
+  translationLanguageCode?: string | null;
+  translationDirection?: "ltr" | "rtl" | "auto" | null;
+  fadeMs?: number;
+  fadingOut?: boolean;
 }) {
   const card = text.card;
   const ar = text.arabic;
@@ -128,8 +141,10 @@ export function VersePreview({
   const headerEnSize = Math.max(14 * scale, headerSize * HEADER_EN_RATIO);
   const headerGap = (text.header.gap ?? 18) * scale;
   const headerLh = text.header.lineHeight ?? 1.2;
-  const arSize = ar.size * scale;
-  const trSize = tr.size * scale;
+  const arSize = layout?.arabicFontSize ?? ar.size * scale;
+  const trSize = layout?.translationFontSize ?? tr.size * scale;
+  const inferredTranslationDirection = translationDirection
+    ?? (translationLanguageCode?.toLowerCase().startsWith("ar") || /[\u0600-\u06ff]/.test(translationText ?? "") ? "rtl" : "ltr");
 
   const filter = [
     `brightness(${bgSettings.brightness / 100})`,
@@ -161,7 +176,7 @@ export function VersePreview({
     }
   }
   // card width mirrors the renderer: % of canvas width, capped on landscape
-  const cardW = Math.min(
+  const cardW = layout?.cardWidth ?? Math.min(
     Math.round((width * card.widthPct) / 100),
     width > height ? Math.round(height * 1.15) : width,
   );
@@ -252,8 +267,11 @@ export function VersePreview({
         className="absolute left-1/2 flex flex-col items-center justify-center"
         style={{
           width: cardW,
-          top: `${card.positionPct}%`,
-          transform: "translate(-50%, -50%)",
+          height: layout?.cardHeight,
+          left: layout?.cardLeft,
+          top: layout ? layout.cardTop : `${card.positionPct}%`,
+          transform: layout ? "none" : "translate(-50%, -50%)",
+          boxSizing: layout ? "border-box" : undefined,
           background: card.visible ? hexAlpha(card.color, card.opacity) : "transparent",
           borderRadius: card.radius ? radius : undefined,
           border:
@@ -266,7 +284,8 @@ export function VersePreview({
         {ayah ? (
           <div
             key={`${ayah.surah}:${ayah.ayah}`}
-            className="qvs-text-fade flex flex-col items-center"
+            className={`qvs-text-fade flex flex-col items-center${fadingOut ? " qvs-text-fade-out" : ""}`}
+            style={{ "--qvs-preview-fade-ms": `${Math.max(0, fadeMs)}ms` } as CSSProperties}
           >
             <div
               lang="ar"
@@ -303,7 +322,8 @@ export function VersePreview({
             </div>
             {translationText ? (
               <div
-                dir="ltr"
+                lang={translationLanguageCode ?? undefined}
+                dir={inferredTranslationDirection}
                 style={{
                   fontFamily: LATIN_STACKS[tr.font] ?? "var(--font-amiri)",
                   fontSize: trSize,
@@ -371,13 +391,15 @@ function TimelineVideo({
   }, [sourceTime, playing, loopSection, entry.id]);
 
   return (
-    <video
+    <HighQualityVideo
       ref={ref}
       src={entry.url}
       muted
-      playsInline
-      className="absolute inset-0 h-full w-full object-cover"
-      style={{ filter, objectPosition: `center ${objectPositionY}` }}
+      preload="auto"
+      fit="cover"
+      positionY={objectPositionY === "0%" ? "top" : objectPositionY === "100%" ? "bottom" : "center"}
+      className="absolute inset-0 h-full w-full"
+      style={{ filter }}
       onTimeUpdate={(e) => {
         if (!loopSection) return;
         const v = e.currentTarget;

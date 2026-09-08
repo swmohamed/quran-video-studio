@@ -69,6 +69,14 @@ NEGATIVE_TERMS = (
 
 MAX_QUERIES = 4
 
+# Search modifiers describe presentation rather than the subject the creator
+# asked for. They should not make an unrelated "cinematic" result look more
+# relevant than a clip which actually contains the requested subject.
+QUERY_MODIFIERS = frozenset({
+    "a", "an", "and", "at", "cinematic", "calm", "for", "gentle",
+    "in", "of", "on", "peaceful", "slow", "the", "with",
+})
+
 
 def _norm(q: str) -> str:
     return re.sub(r"\s+", " ", (q or "").strip().lower())
@@ -172,6 +180,37 @@ def tags_from_pexels_video(video: dict[str, Any]) -> str:
     slug = path.split("/")[-1]
     slug = re.sub(r"-?\d+$", "", slug).replace("-", " ").strip()
     return slug
+
+
+def query_match_bucket(item: dict[str, Any], user_query: str = "") -> int:
+    """Return 0 for a direct subject match, 1 for unknown/partial, 2 for no match.
+
+    Smart Search mixes exact-query hits with calmer expansion queries. Provider
+    ordering is no longer meaningful after merging, so this keeps a requested
+    subject ahead of pleasant but unrelated footage. Missing metadata stays
+    neutral rather than being treated as a bad match.
+    """
+    words = [
+        word for word in re.findall(r"[a-z0-9]+", _norm(user_query))
+        if len(word) > 1 and word not in QUERY_MODIFIERS
+    ]
+    if not words:
+        return 1
+    tags = str(item.get("tags") or "")
+    name = str(item.get("name") or "")
+    # Normalized provider names such as "Pexels video 123" carry no subject
+    # evidence, so do not mistake them for an unrelated result.
+    if re.fullmatch(r"(?:pexels|pixabay)(?: video)? \d+", name.strip(), re.IGNORECASE):
+        name = ""
+    blob = f"{tags} {name}".lower()
+    if not blob.strip():
+        return 1
+    hits = sum(bool(re.search(rf"\b{re.escape(word)}\b", blob)) for word in words)
+    if hits == len(words):
+        return 0
+    if hits:
+        return 1
+    return 2
 
 
 def suitability_bucket(item: dict[str, Any], user_query: str = "") -> int:

@@ -7,22 +7,31 @@ from app.core.config import VIDEO_FPS
 from app.models.schemas import BackgroundSettings
 from app.services.backgrounds import resolve_background
 
-VIDEO_EXT = {".mp4", ".webm"}
+VIDEO_EXT = {".mp4", ".webm", ".mkv", ".mov", ".m4v", ".avi"}
 IMAGE_EXT = {".jpg", ".jpeg", ".png"}
 
 
 def background_input_args(bg_path: Path, total_duration: float) -> list[str]:
-    """Input flags. Videos loop automatically (-stream_loop -1) and are trimmed
-    by the output -t; images loop for the full duration."""
-    if bg_path.suffix.lower() in VIDEO_EXT:
-        return ["-stream_loop", "-1", "-i", str(bg_path)]
-    return ["-loop", "1", "-framerate", "30", "-t", f"{total_duration + 1:.3f}", "-i", str(bg_path)]
+    """Input flags. Videos loop with -stream_loop; images loop with -loop.
+
+    Classify by image suffix so lossless intermediates (.mkv) and other
+    video containers are never opened with the image2 -loop option.
+    """
+    if bg_path.suffix.lower() in IMAGE_EXT:
+        return ["-loop", "1", "-framerate", "30", "-t", f"{total_duration + 1:.3f}", "-i", str(bg_path)]
+    return ["-stream_loop", "-1", "-i", str(bg_path)]
 
 
-def background_filter(bg: BackgroundSettings, width: int, height: int, in_label: str = "0:v") -> str:
+def background_filter(
+    bg: BackgroundSettings,
+    width: int,
+    height: int,
+    in_label: str = "0:v",
+    blur_scale: float = 1.0,
+) -> str:
     """Filter chain that mirrors the browser preview EXACTLY:
     cover-scale -> crop -> brightness+contrast in RGB (CSS semantics) ->
-    saturation -> gaussian blur (CSS blur = sigma/2) -> dark overlay.
+    saturation -> gaussian blur -> dark overlay.
     Stays full-chroma RGB so verse overlays are not composited on 4:2:0."""
     chain: list[str] = []
 
@@ -51,24 +60,44 @@ def background_filter(bg: BackgroundSettings, width: int, height: int, in_label:
     )
     chain.append(f"lutrgb={lut}")
 
-    # dark overlay in RGB — blends toward true black exactly like the
-    # preview's rgba(0,0,0,x) div. (drawbox in yuv space shifts chroma.)
+    # CSS saturate() is a luminance-preserving RGB matrix.  FFmpeg's hue=s
+    # only accepts YUV, which silently inserted an RGB↔YUV round-trip here
+    # and used a different saturation model.  Keep the complete adjustment
+    # pipeline in full-chroma RGB and use the CSS Filter Effects matrix.
+    sat = bg.saturation / 100.0
+    if abs(sat - 1.0) > 0.001:
+        chain.append(
+            "colorchannelmixer="
+            f"rr={0.213 + 0.787 * sat:.6f}:"
+            f"rg={0.715 - 0.715 * sat:.6f}:"
+            f"rb={0.072 - 0.072 * sat:.6f}:"
+            f"gr={0.213 - 0.213 * sat:.6f}:"
+            f"gg={0.715 + 0.285 * sat:.6f}:"
+            f"gb={0.072 - 0.072 * sat:.6f}:"
+            f"br={0.213 - 0.213 * sat:.6f}:"
+            f"bg={0.715 - 0.715 * sat:.6f}:"
+            f"bb={0.072 + 0.928 * sat:.6f}"
+        )
+
+    if bg.blur > 0:
+        r = max(1, min(40, bg.blur))
+        # Both CSS blur(<length>) and FFmpeg gblur's sigma are the Gaussian
+        # standard deviation in pixels. The setting is authored in the
+        # platform's base-canvas pixels, so scale it with the output tier.
+        sigma = r * max(0.01, float(blur_scale))
+        chain.append(f"gblur=sigma={sigma:.2f}")
+
+    # Preview applies this as a separate layer after the image filters.
+    # Drawing in RGB blends toward true black without shifting chroma.
     if bg.darkOverlay > 0:
         chain.append(
             f"drawbox=x=0:y=0:w=iw:h=ih:color=black@{bg.darkOverlay / 100.0:.2f}:t=fill"
         )
 
-    # Stay in full-chroma RGB until text overlays are composited.
-    # Converting to limited-range YUV here crushed cream ink and forced a
-    # second RGB↔YUV round-trip under the verse.
-    sat = bg.saturation / 100.0
-    if abs(sat - 1.0) > 0.001:
-        chain.append(f"hue=s={sat:.4f}")
-
-    if bg.blur > 0:
-        r = max(1, min(40, bg.blur))
-        chain.append(f"gblur=sigma={r / 2:.2f}")
-
+    # Normalize source anamorphic pixels before composition.  Without this,
+    # a non-square source SAR could leak into the final MP4 even though its
+    # pixel dimensions were correct.
+    chain.append("setsar=1")
     # Frame-rate only, once, on the background — never after text overlays.
     chain.append(f"fps={VIDEO_FPS}")
 

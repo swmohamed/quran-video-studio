@@ -1,0 +1,8 @@
+{
+  "enabled": false,
+  "provider": "openai",
+  "baseUrl": "https://api.openai.com",
+  "protocol": "auto",
+  "model": "",
+  "apiKey": ""
+}

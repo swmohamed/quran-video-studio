@@ -1,5 +1,5 @@
 import type { FontCatalog, TextSettings } from "../../../types";
-import { ColorRow, Divider, Field, Segmented, SliderRow, Toggle } from "../../../components/ui";
+import { ColorRow, Field, Segmented, SliderRow, Toggle } from "../../../components/ui";
 
 type HeaderLang = "ar" | "en" | "both" | "hidden";
 
@@ -33,7 +33,7 @@ export function TextPanel({
 
   return (
     <div className="flex flex-col gap-5">
-      <Divider label="Text card" />
+      <details className="qvs-control-section"><summary>Text card <span>Panel, spacing &amp; position</span></summary><div>
       <Toggle label="Show card" checked={text.card.visible} onChange={(v) => setCard({ visible: v })}
         description="Translucent panel behind the verse" />
       {text.card.visible ? (
@@ -55,7 +55,8 @@ export function TextPanel({
         </>
       ) : null}
 
-      <Divider label="Arabic verse" />
+      </div></details>
+      <details className="qvs-control-section" open><summary>Arabic verse <span>Font, size &amp; Ayah marker</span></summary><div>
       {fonts ? (
         <Field label="Arabic font" htmlFor="arabic-font">
           <select
@@ -103,7 +104,10 @@ export function TextPanel({
         onChange={(v) => onChange({ outline: v })}
       />
 
-      <Divider label="Translation" />
+      <Toggle label="Ayah number marker" checked={text.showAyahNumber}
+        onChange={(v) => onChange({ showAyahNumber: v })} description="Quranic verse-end marker after the Arabic text" />
+      </div></details>
+      <details className="qvs-control-section"><summary>Translation <span>Font, size &amp; position</span></summary><div>
       {fonts ? (
         <Field label="Translation font" htmlFor="tr-font">
           <select
@@ -145,7 +149,8 @@ export function TextPanel({
         hint="Does not change translation size."
       />
 
-      <Divider label="Surah header" />
+      </div></details>
+      <details className="qvs-control-section"><summary>Surah header <span>Names, size &amp; placement</span></summary><div>
       <Field label="Header language">
         <Segmented
           ariaLabel="Surah header language"
@@ -205,8 +210,7 @@ export function TextPanel({
           />
         </>
       ) : null}
-      <Toggle label="Ayah number marker" checked={text.showAyahNumber}
-        onChange={(v) => onChange({ showAyahNumber: v })} description="Quranic verse-end marker after the Arabic text" />
+      </div></details>
     </div>
   );
 }

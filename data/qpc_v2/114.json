@@ -1,0 +1,30 @@
+{
+ "surah": 114,
+ "source": "api.quran.com v4 mushaf=1 code_v2 char_type=end",
+ "ayahs": {
+  "1": {
+   "page": 604,
+   "cp": "FC74"
+  },
+  "2": {
+   "page": 604,
+   "cp": "FC77"
+  },
+  "3": {
+   "page": 604,
+   "cp": "FC7A"
+  },
+  "4": {
+   "page": 604,
+   "cp": "FC7F"
+  },
+  "5": {
+   "page": 604,
+   "cp": "FC85"
+  },
+  "6": {
+   "page": 604,
+   "cp": "FC89"
+  }
+ }
+}

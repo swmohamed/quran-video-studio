@@ -1,44 +1,12 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+﻿import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import type { BackgroundClip, BackgroundEntry, BackgroundSettings } from "../../types";
-import { fmtDuration } from "../../lib/time";
-import {
-  clampTrim,
-  clipAtTime,
-  clipSequenceOffset,
-  clipUsedDuration,
-  DEFAULT_XFADE_S,
-  ensureClips,
-  layersAtTime,
-  makeClip,
-  mapAudioToSequence,
-  MIN_CLIP_S,
-  sequenceDuration,
-  sequenceToAudioTime,
-  sourceDuration,
-  XFADE_MAX_S,
-  XFADE_MIN_S,
-} from "../../lib/bgTimeline";
+import { clampTrim, clipSequenceOffset, clipUsedDuration, DEFAULT_XFADE_S, ensureClips, makeClip, MIN_CLIP_S, sequenceDuration, sourceDuration } from "../../lib/bgTimeline";
+import { clampPxPerSecond, clipEdges, effectiveFadeInfo, fitPxPerSecond, formatTimelineTime, parseTimelineTime, reorderInsertion, rulerTicks, snapTimelineTime, TIMELINE_DEFAULT_PX_PER_SECOND } from "../../lib/timelineMath";
 
-/**
- * THESIS: Background editing lives under the monitor it drives — a filmstrip
- * dock, not a distant settings-tab widget.
- * OWN-WORLD: QVS canvas / surface / gold tokens; gold only for playhead,
- * selection, and the recitation end mark.
- * STORY: Select, trim, reorder, or scrub → the preview frame updates now.
- * FIRST VIEWPORT: Compact dock attached to the preview well; clips are
- * time-proportional blocks with a source In/Out strip for the selection.
- * FORM: Lightweight NLE dock (desktop pointer first).
- */
+const TRACK_HEIGHT = 88;
+const STEP_S = 0.1;
 
-export function BackgroundTimeline({
-  backgrounds,
-  settings,
-  onChange,
-  audioDuration,
-  playhead,
-  onSeek,
-  onOpenLibrary,
-}: {
+export function BackgroundTimeline({ backgrounds, settings, onChange, audioDuration, playhead, onSeek, onOpenLibrary }: {
   backgrounds: BackgroundEntry[];
   settings: BackgroundSettings;
   onChange: (patch: Partial<BackgroundSettings>) => void;
@@ -47,904 +15,236 @@ export function BackgroundTimeline({
   onSeek: (t: number) => void;
   onOpenLibrary?: () => void;
 }) {
-  const byId = useMemo(() => new Map(backgrounds.map((b) => [b.id, b])), [backgrounds]);
+  const byId = useMemo(() => new Map(backgrounds.map((entry) => [entry.id, entry])), [backgrounds]);
   const clips = ensureClips(settings, backgrounds);
-  const xfReq = settings.transitionDuration ?? DEFAULT_XFADE_S;
   const audio = audioDuration && audioDuration > 0 ? audioDuration : 0;
-  const seq = sequenceDuration(clips, byId, settings.crossfade, xfReq);
-  const ruler = Math.max(audio || 0, seq, 1);
-  const loops = audio > 0 && seq + 0.05 < audio;
-  const cuts = audio > 0 && seq > audio + 0.05;
-
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const requestedFade = settings.transitionDuration ?? DEFAULT_XFADE_S;
+  const sequence = sequenceDuration(clips, byId, settings.crossfade, requestedFade);
+  const duration = Math.max(audio, sequence, 1);
+  const fade = effectiveFadeInfo(clips, byId, settings.crossfade, requestedFade);
+  const edges = useMemo(() => clipEdges(clips, byId, settings.crossfade, requestedFade), [clips, byId, settings.crossfade, requestedFade]);
+  const [selectedId, setSelectedId] = useState<string | null>(clips[0]?.id ?? null);
+  const [pxPerSecond, setPxPerSecond] = useState(TIMELINE_DEFAULT_PX_PER_SECOND);
+  const [draftClips, setDraftClips] = useState<BackgroundClip[] | null>(null);
+  const [drag, setDrag] = useState<{ from: number; insertion: number } | null>(null);
+  const [announcement, setAnnouncement] = useState("");
   const [addOpen, setAddOpen] = useState(false);
-  const selected = clips.find((c) => c.id === selectedId) ?? clips[0] ?? null;
-  const selectedIndex = selected ? clips.findIndex((c) => c.id === selected.id) : -1;
-  const selectedEntry = selected ? byId.get(selected.sourceId) : undefined;
-  const selectedSrc = sourceDuration(selectedEntry);
-  const selectedTrim = selected
-    ? clampTrim(selected.trimStart, selected.trimEnd, selectedSrc)
-    : { trimStart: 0, trimEnd: selectedSrc };
-
-  const trackRef = useRef<HTMLDivElement>(null);
-  const dockRef = useRef<HTMLDivElement>(null);
+  const [expanded, setExpanded] = useState(() => typeof window === "undefined" || !window.matchMedia("(min-width: 1024px) and (max-height: 760px)").matches);
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
   const addRef = useRef<HTMLDivElement>(null);
-  const dragFrom = useRef<number | null>(null);
+  // State updates are asynchronous. Keep active pointer work in refs so a quick
+  // drag/drop cannot accidentally use the insertion point from the prior render.
+  const dragRef = useRef<{ from: number; insertion: number } | null>(null);
+  const scrubPointerRef = useRef<number | null>(null);
+  const touchSeekRef = useRef<{ id: number; x: number; y: number } | null>(null);
+  const visibleClips = draftClips ?? clips;
+  const selectedIndex = visibleClips.findIndex((clip) => clip.id === selectedId);
+  const selected = selectedIndex >= 0 ? visibleClips[selectedIndex] : visibleClips[0] ?? null;
+  const selectedEntry = selected ? byId.get(selected.sourceId) : undefined;
+  const width = Math.max(duration * pxPerSecond, 320);
+  const hasTransition = clips.length > 1;
 
-  const setClips = (next: BackgroundClip[], extra?: Partial<BackgroundSettings>) => {
-    onChange({ clips: next, id: next[0]?.sourceId ?? settings.id, ...extra });
+  const commit = (next: BackgroundClip[], message: string) => {
+    setDraftClips(null);
+    onChange({ clips: next, id: next[0]?.sourceId ?? settings.id });
+    setAnnouncement(message);
   };
-
-  const updateClip = (id: string, patch: Partial<BackgroundClip>) => {
-    setClips(clips.map((c) => (c.id === id ? { ...c, ...patch } : c)));
+  const seek = (time: number, fine = false) => {
+    const bounded = Math.max(0, Math.min(audio || duration, time));
+    onSeek(fine ? bounded : snapTimelineTime(bounded, [...edges, ...(audio ? [audio] : [])], pxPerSecond));
   };
-
-  const seekSeq = (seqT: number) => {
-    onSeek(sequenceToAudioTime(seqT, seq, audio, playhead));
+  const moveSelected = (insertion: number) => {
+    if (selectedIndex < 0) return;
+    const next = reorderInsertion(clips, selectedIndex, insertion);
+    commit(next, `Clip moved to position ${next.findIndex((clip) => clip.id === selected?.id) + 1}`);
   };
-
-  const selectAndSeek = (clip: BackgroundClip, index: number, localFrac = 0) => {
-    setSelectedId(clip.id);
-    const used = clipUsedDuration(clip, byId.get(clip.sourceId));
-    const offset = clipSequenceOffset(clips, index, byId, settings.crossfade, xfReq);
-    seekSeq(offset + Math.max(0, Math.min(1, localFrac)) * used);
-  };
-
-  const removeClip = (id: string) => {
-    if (clips.length <= 1) return;
-    const next = clips.filter((c) => c.id !== id);
-    setSelectedId(next[0]?.id ?? null);
-    setClips(next);
-    if (next[0]) {
-      onSeek(sequenceToAudioTime(0, sequenceDuration(next, byId, settings.crossfade, xfReq), audio, 0));
-    }
-  };
-
-  const duplicateClip = (id: string) => {
-    const src = clips.find((c) => c.id === id);
-    if (!src) return;
-    const copy = { ...src, id: `${src.id}-copy-${Date.now().toString(36)}` };
-    const i = clips.findIndex((c) => c.id === id);
-    const next = [...clips.slice(0, i + 1), copy, ...clips.slice(i + 1)];
-    setSelectedId(copy.id);
-    setClips(next);
-  };
-
-  const moveClip = (from: number, to: number) => {
-    if (from === to || from < 0 || to < 0 || from >= clips.length || to >= clips.length) return;
-    const next = [...clips];
-    const [item] = next.splice(from, 1);
-    next.splice(to, 0, item);
-    setClips(next);
-    setSelectedId(item.id);
-    const idx = next.findIndex((c) => c.id === item.id);
-    const offset = clipSequenceOffset(next, idx, byId, settings.crossfade, xfReq);
-    onSeek(sequenceToAudioTime(offset, sequenceDuration(next, byId, settings.crossfade, xfReq), audio, playhead));
-  };
-
-  const timeFromClientX = (clientX: number) => {
-    const el = trackRef.current;
-    if (!el) return 0;
-    const r = el.getBoundingClientRect();
-    const x = Math.max(0, Math.min(1, (clientX - r.left) / Math.max(1, r.width)));
-    return x * ruler;
-  };
-
-  const scrubTo = (clientX: number) => {
-    const t = timeFromClientX(clientX);
-    const next = audio ? Math.min(t, audio) : t;
-    onSeek(next);
-    if (!clips.length) return;
-    const seqT = mapAudioToSequence(next, seq, audio || seq);
-    const at = clipAtTime(seqT, clips, byId, settings.crossfade, xfReq);
-    const under = clips[at.index];
-    if (under) setSelectedId(under.id);
+  const removeSelected = () => {
+    if (!selected || clips.length <= 1) return;
+    const next = clips.filter((clip) => clip.id !== selected.id);
+    setSelectedId(next[Math.min(selectedIndex, next.length - 1)]?.id ?? null);
+    commit(next, `Clip ${selectedIndex + 1} deleted`);
   };
 
   useEffect(() => {
-    if (selectedId && !clips.some((c) => c.id === selectedId) && clips[0]) {
-      setSelectedId(clips[0].id);
-    }
+    if (!clips.some((clip) => clip.id === selectedId)) setSelectedId(clips[0]?.id ?? null);
   }, [clips, selectedId]);
-
   useEffect(() => {
     if (!addOpen) return;
-    const onDoc = (e: PointerEvent) => {
-      if (!addRef.current?.contains(e.target as Node)) setAddOpen(false);
-    };
-    document.addEventListener("pointerdown", onDoc);
-    return () => document.removeEventListener("pointerdown", onDoc);
+    const outside = (event: PointerEvent) => { if (!addRef.current?.contains(event.target as Node)) setAddOpen(false); };
+    const escape = (event: KeyboardEvent) => { if (event.key === "Escape") { setAddOpen(false); addRef.current?.querySelector<HTMLButtonElement>("button")?.focus(); } };
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("keydown", escape);
+    return () => { document.removeEventListener("pointerdown", outside); document.removeEventListener("keydown", escape); };
   }, [addOpen]);
-
   useEffect(() => {
-    const el = dockRef.current;
-    if (!el) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (!selected) return;
-      const tag = (e.target as HTMLElement | null)?.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
-      if ((e.key === "Delete" || e.key === "Backspace") && clips.length > 1) {
-        e.preventDefault();
-        removeClip(selected.id);
-      }
-      if (e.altKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
-        e.preventDefault();
-        moveClip(selectedIndex, selectedIndex + (e.key === "ArrowLeft" ? -1 : 1));
-      }
-    };
-    el.addEventListener("keydown", onKey);
-    return () => el.removeEventListener("keydown", onKey);
-  }, [selected, selectedIndex, clips.length]);
+    const viewport = viewportRef.current;
+    if (!viewport) return;
+    const x = playhead * pxPerSecond;
+    if (x < viewport.scrollLeft + 32 || x > viewport.scrollLeft + viewport.clientWidth - 32) {
+      // This runs for every animation frame during preview playback. Instant
+      // repositioning prevents a queue of smooth-scroll animations and keeps
+      // the playhead truthful without making the editor feel laggy.
+      viewport.scrollTo({ left: Math.max(0, x - viewport.clientWidth * 0.35), behavior: "auto" });
+    }
+  }, [playhead, pxPerSecond]);
 
-  const loopTiles = loops ? Math.ceil(audio / Math.max(seq, MIN_CLIP_S)) : 1;
-  const cyclePct = (seq / ruler) * 100;
-
-  return (
-    <section
-      ref={dockRef}
-      tabIndex={0}
-      aria-label="Background timeline"
-      className="qvs-tl-dock shrink-0 outline-none"
-    >
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-2 lg:px-4">
-        <h2 className="text-[13px] font-semibold text-ink">Background</h2>
-        <DurationCompare seq={seq} audio={audio} loops={loops} cuts={cuts} />
-        <div className="ms-auto flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="text-[12px] text-ink-3">Transition</span>
-          <div role="radiogroup" aria-label="Clip transition" className="qvs-seg qvs-seg-compact">
-            <button
-              type="button"
-              role="radio"
-              aria-checked={!settings.crossfade}
-              onClick={() => onChange({ crossfade: false })}
-            >
-              None
-            </button>
-            <button
-              type="button"
-              role="radio"
-              aria-checked={settings.crossfade}
-              onClick={() => onChange({ crossfade: true })}
-            >
-              Crossfade
-            </button>
-          </div>
-          {settings.crossfade ? (
-            <label className="flex items-center gap-1.5 text-[12px] text-ink-3">
-              <span className="sr-only">Transition duration</span>
-              <input
-                type="range"
-                min={XFADE_MIN_S}
-                max={XFADE_MAX_S}
-                step={0.1}
-                value={xfReq}
-                aria-label="Transition duration"
-                onChange={(e) => onChange({ transitionDuration: Number(e.target.value) })}
-                className="h-1.5 w-16 cursor-pointer appearance-none rounded-xs bg-line-strong lg:w-20"
-              />
-              <output className="w-7 tabular-nums text-ink">{xfReq.toFixed(1)}s</output>
-            </label>
-          ) : null}
-        </div>
-      </div>
-
-      <div className="px-3 pb-2 lg:px-4">
-        <div
-          ref={trackRef}
-          className="relative select-none rounded-sm border border-line bg-canvas"
-          onPointerDown={(e) => {
-            if ((e.target as HTMLElement).closest("[data-clip],[data-add]")) return;
-            (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-            scrubTo(e.clientX);
-          }}
-          onPointerMove={(e) => {
-            if (e.currentTarget.hasPointerCapture(e.pointerId)) scrubTo(e.clientX);
-          }}
-        >
-          <TimeRuler ruler={ruler} />
-
-          <div className="relative h-[4.5rem] overflow-hidden">
-            {clips.length === 0 ? (
-              <p className="flex h-full items-center justify-center px-3 text-[12px] text-ink-3">
-                No clips yet. Add a background from your library.
-              </p>
-            ) : (
-              Array.from({ length: loopTiles }, (_, tile) => (
-                <div
-                  key={tile}
-                  className="absolute inset-y-0 flex"
-                  style={{
-                    left: `${tile * cyclePct}%`,
-                    width: `${cyclePct}%`,
-                    opacity: tile === 0 ? 1 : 0.32,
-                    pointerEvents: tile === 0 ? "auto" : "none",
-                  }}
-                  aria-hidden={tile > 0}
-                >
-                  {clips.map((clip, i) => {
-                    const entry = byId.get(clip.sourceId);
-                    const start = clipSequenceOffset(clips, i, byId, settings.crossfade, xfReq);
-                    const end =
-                      i < clips.length - 1
-                        ? clipSequenceOffset(clips, i + 1, byId, settings.crossfade, xfReq)
-                        : seq;
-                    const w = ((end - start) / Math.max(seq, MIN_CLIP_S)) * 100;
-                    const active = tile === 0 && clip.id === selected?.id;
-                    return (
-                      <ClipBlock
-                        key={`${tile}-${clip.id}`}
-                        clip={clip}
-                        index={i}
-                        entry={entry}
-                        widthPct={w}
-                        active={active}
-                        canDelete={clips.length > 1}
-                        onSelect={(frac) => selectAndSeek(clip, i, frac)}
-                        onDuplicate={() => duplicateClip(clip.id)}
-                        onDelete={() => removeClip(clip.id)}
-                        onMove={(dir) => moveClip(i, i + dir)}
-                        onDragStart={() => {
-                          dragFrom.current = i;
-                        }}
-                        onDrop={() => {
-                          if (dragFrom.current != null) moveClip(dragFrom.current, i);
-                          dragFrom.current = null;
-                        }}
-                        onTrimStart={(next) => {
-                          const src = sourceDuration(byId.get(clip.sourceId));
-                          const trimmed = clampTrim(next, clip.trimEnd, src);
-                          updateClip(clip.id, trimmed);
-                          const offset = clipSequenceOffset(clips, i, byId, settings.crossfade, xfReq);
-                          seekSeq(offset);
-                        }}
-                        onTrimEnd={(next) => {
-                          const src = sourceDuration(byId.get(clip.sourceId));
-                          const trimmed = clampTrim(clip.trimStart, next, src);
-                          updateClip(clip.id, trimmed);
-                          const offset = clipSequenceOffset(clips, i, byId, settings.crossfade, xfReq);
-                          seekSeq(offset + clipUsedDuration({ ...clip, ...trimmed }, byId.get(clip.sourceId)) - 0.04);
-                        }}
-                        pxPerSec={(trackRef.current?.clientWidth || 1) / ruler}
-                      />
-                    );
-                  })}
-                </div>
-              ))
-            )}
-
-            {audio ? (
-              <>
-                <div
-                  className="pointer-events-none absolute inset-y-0 z-10 w-px bg-gold"
-                  style={{ left: `${Math.min(100, (audio / ruler) * 100)}%` }}
-                  title="Recitation end"
-                />
-                {cuts ? (
-                  <div
-                    className="qvs-tl-hatch pointer-events-none absolute inset-y-0"
-                    style={{
-                      left: `${(audio / ruler) * 100}%`,
-                      width: `${((ruler - audio) / ruler) * 100}%`,
-                    }}
-                    title="Cut at recitation end"
-                  />
-                ) : null}
-              </>
-            ) : null}
-
-            <div
-              className="pointer-events-none absolute inset-y-0 z-20"
-              style={{ left: `${Math.min(100, (playhead / ruler) * 100)}%` }}
-            >
-              <div className="relative -ms-px h-full w-0.5 bg-gold">
-                <span className="absolute -top-1 start-1/2 h-0 w-0 -translate-x-1/2 border-x-[5px] border-t-[7px] border-x-transparent border-t-gold" />
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {selected && selectedEntry ? (
-        <SourceTrim
-          entry={selectedEntry}
-          order={selectedIndex + 1}
-          trim={selectedTrim}
-          srcDur={selectedSrc}
-          playheadInClip={sourceTimeAtPlayhead(
-            playhead,
-            selected,
-            clips,
-            byId,
-            settings.crossfade,
-            xfReq,
-            seq,
-            audio,
-          )}
-          onTrim={(next) => {
-            updateClip(selected.id, next);
-            const offset = clipSequenceOffset(clips, selectedIndex, byId, settings.crossfade, xfReq);
-            const used = clipUsedDuration({ ...selected, ...next }, selectedEntry);
-            const local = Math.max(0, next.trimStart - selectedTrim.trimStart);
-            seekSeq(offset + (local > 0 ? 0 : used - 0.04));
-          }}
-          onTrimToPlayhead={(edge) => {
-            const srcT = sourceTimeAtPlayhead(
-              playhead,
-              selected,
-              clips,
-              byId,
-              settings.crossfade,
-              xfReq,
-              seq,
-              audio,
-            );
-            if (srcT == null) {
-              const offset = clipSequenceOffset(clips, selectedIndex, byId, settings.crossfade, xfReq);
-              seekSeq(offset);
-              return;
-            }
-            const next =
-              edge === "in"
-                ? clampTrim(srcT, selectedTrim.trimEnd, selectedSrc)
-                : clampTrim(selectedTrim.trimStart, srcT, selectedSrc);
-            updateClip(selected.id, next);
-          }}
-        />
-      ) : null}
-
-      <div className="flex items-center gap-2 px-3 pb-2.5 lg:px-4">
-        <div ref={addRef} className="relative" data-add>
-          <button
-            type="button"
-            className="qvs-btn qvs-btn-ghost h-8 px-2.5 text-[12px]"
-            aria-expanded={addOpen}
-            aria-haspopup="true"
-            onClick={() => setAddOpen((v) => !v)}
-          >
-            <IconPlus />
-            Add clip
-          </button>
-          {addOpen ? (
-            <div
-              className="absolute bottom-[calc(100%+6px)] start-0 z-30 w-[min(22rem,calc(100vw-2rem))] rounded-sm border border-line bg-surface p-2 shadow-[var(--shadow-stage)]"
-              role="listbox"
-              aria-label="Add background clip"
-            >
-              {backgrounds.length ? (
-                <div className="grid max-h-48 grid-cols-4 gap-1.5 overflow-y-auto">
-                  {backgrounds.map((b) => (
-                    <button
-                      key={b.id}
-                      type="button"
-                      role="option"
-                      onClick={() => {
-                        const next = [...clips, makeClip(b)];
-                        setSelectedId(next[next.length - 1].id);
-                        setClips(next);
-                        setAddOpen(false);
-                        const offset = clipSequenceOffset(next, next.length - 1, byId, settings.crossfade, xfReq);
-                        onSeek(
-                          sequenceToAudioTime(
-                            offset,
-                            sequenceDuration(next, byId, settings.crossfade, xfReq),
-                            audio,
-                            playhead,
-                          ),
-                        );
-                      }}
-                      className="overflow-hidden rounded-xs border border-line text-start hover:border-gold/60"
-                      title={`Add ${b.name}`}
-                    >
-                      {b.thumb ? (
-                        <img src={b.thumb} alt="" className="aspect-[3/4] w-full object-cover" />
-                      ) : (
-                        <div className="flex aspect-[3/4] items-center justify-center bg-surface-2 text-[10px] text-ink-3">
-                          {b.kind}
-                        </div>
-                      )}
-                      <span className="block truncate px-1 py-0.5 text-[10px] text-ink-2">{b.name}</span>
-                    </button>
-                  ))}
-                </div>
-              ) : (
-                <p className="px-1 py-2 text-[12px] text-ink-3">Upload or search in Background first.</p>
-              )}
-              {onOpenLibrary ? (
-                <button
-                  type="button"
-                  className="mt-1.5 w-full text-start text-[12px] text-ink-3 hover:text-gold"
-                  onClick={() => {
-                    setAddOpen(false);
-                    onOpenLibrary();
-                  }}
-                >
-                  Browse library…
-                </button>
-              ) : null}
-            </div>
-          ) : null}
-        </div>
-        <p className="min-w-0 truncate text-[11px] text-ink-3">
-          Drag the grip to reorder. Drag gold edges to trim. Recitation length is the finish line.
-        </p>
-      </div>
-    </section>
-  );
-}
-
-function DurationCompare({
-  seq,
-  audio,
-  loops,
-  cuts,
-}: {
-  seq: number;
-  audio: number;
-  loops: boolean;
-  cuts: boolean;
-}) {
-  const max = Math.max(seq, audio, 1);
-  return (
-    <div className="flex min-w-0 flex-1 flex-col gap-0.5 sm:max-w-sm">
-      <CompareRow label="Recitation" value={audio ? fmtDuration(audio) : "—"} width={audio ? 100 : 0} tone="gold" />
-      <CompareRow
-        label="Background"
-        value={`${fmtDuration(seq)}${loops ? " · loops" : cuts ? " · cuts at end" : ""}`}
-        width={(seq / max) * 100}
-        tone="ink"
-      />
-    </div>
-  );
-}
-
-function CompareRow({
-  label,
-  value,
-  width,
-  tone,
-}: {
-  label: string;
-  value: string;
-  width: number;
-  tone: "gold" | "ink";
-}) {
-  return (
-    <div className="flex items-center gap-2">
-      <span className="w-20 shrink-0 text-[11px] text-ink-3">{label}</span>
-      <div className="h-1 min-w-0 flex-1 overflow-hidden rounded-full bg-line">
-        <div
-          className={`h-full rounded-full ${tone === "gold" ? "bg-gold" : "bg-ink-3"}`}
-          style={{ width: `${Math.max(0, Math.min(100, width))}%` }}
-        />
-      </div>
-      <span className="w-[7.5rem] shrink-0 text-end text-[11px] tabular-nums text-ink-2">{value}</span>
-    </div>
-  );
-}
-
-function TimeRuler({ ruler }: { ruler: number }) {
-  const marks = 5;
-  return (
-    <div className="relative h-5 border-b border-line bg-surface-2" aria-hidden="true">
-      {Array.from({ length: marks }, (_, i) => {
-        const t = (ruler * i) / (marks - 1);
-        return (
-          <span
-            key={i}
-            className="absolute top-0.5 text-[10px] tabular-nums text-ink-3"
-            style={{ left: `${(i / (marks - 1)) * 100}%`, transform: i === marks - 1 ? "translateX(-100%)" : undefined }}
-          >
-            {fmtDuration(t)}
-          </span>
-        );
-      })}
-    </div>
-  );
-}
-
-function ClipBlock({
-  clip,
-  index,
-  entry,
-  widthPct,
-  active,
-  canDelete,
-  onSelect,
-  onDuplicate,
-  onDelete,
-  onMove,
-  onDragStart,
-  onDrop,
-  onTrimStart,
-  onTrimEnd,
-  pxPerSec,
-}: {
-  clip: BackgroundClip;
-  index: number;
-  entry: BackgroundEntry | undefined;
-  widthPct: number;
-  active: boolean;
-  canDelete: boolean;
-  onSelect: (frac: number) => void;
-  onDuplicate: () => void;
-  onDelete: () => void;
-  onMove: (dir: -1 | 1) => void;
-  onDragStart: () => void;
-  onDrop: () => void;
-  onTrimStart: (next: number) => void;
-  onTrimEnd: (next: number) => void;
-  pxPerSec: number;
-}) {
-  const used = clipUsedDuration(clip, entry);
-  const name = entry?.name ?? clip.sourceId;
-  return (
-    <div
-      data-clip
-      className={`group relative h-full min-w-[4.5rem] shrink-0 overflow-hidden border-e border-canvas ${
-        active ? "z-10 ring-1 ring-inset ring-gold" : "hover:ring-1 hover:ring-inset hover:ring-line-strong"
-      }`}
-      style={{ width: `${Math.max(8, widthPct)}%` }}
-      onClick={(e) => {
-        if ((e.target as HTMLElement).closest("button")) return;
-        const r = e.currentTarget.getBoundingClientRect();
-        onSelect((e.clientX - r.left) / Math.max(1, r.width));
-      }}
-      onDragOver={(e) => e.preventDefault()}
-      onDrop={onDrop}
-    >
-      {entry?.thumb ? (
-        <div className="flex h-full">
-          <img src={entry.thumb} alt="" className="h-full w-11 shrink-0 object-cover" />
-          <img src={entry.thumb} alt="" className="h-full min-w-0 flex-1 object-cover opacity-55" />
-        </div>
-      ) : (
-        <div className="h-full w-full bg-surface-2" />
-      )}
-      <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 to-transparent px-1.5 pb-1 pt-4">
-        <div className="flex items-baseline gap-1">
-          <span className="text-[10px] font-semibold tabular-nums text-gold">{index + 1}</span>
-          <span className="min-w-0 truncate text-[11px] leading-tight text-ink">{name}</span>
-        </div>
-        <span className="text-[10px] tabular-nums text-ink-2">{fmtDuration(used)}</span>
-      </div>
-
-      <button
-        type="button"
-        draggable
-        title="Drag to reorder"
-        aria-label={`Reorder clip ${index + 1}`}
-        className="absolute start-0.5 top-0.5 hidden h-6 w-5 cursor-grab items-center justify-center rounded-xs bg-black/65 text-ink-2 hover:text-ink group-hover:flex"
-        onClick={(e) => e.stopPropagation()}
-        onDragStart={onDragStart}
-      >
-        <IconGrip />
-      </button>
-
-      {active ? (
-        <div className="absolute end-0.5 top-0.5 flex gap-0.5 rounded-xs bg-black/70 p-0.5">
-          <IconBtn label="Trim" title="Trim this clip" onClick={() => onSelect(0)}>
-            <IconTrim />
-          </IconBtn>
-          <IconBtn label="Duplicate" title="Duplicate clip" onClick={onDuplicate}>
-            <IconCopy />
-          </IconBtn>
-          <IconBtn label="Move earlier" title="Move earlier" onClick={() => onMove(-1)}>
-            <IconChevL />
-          </IconBtn>
-          <IconBtn label="Move later" title="Move later" onClick={() => onMove(1)}>
-            <IconChevR />
-          </IconBtn>
-          <IconBtn
-            label="Delete"
-            title={canDelete ? "Delete clip" : "Need at least one clip"}
-            onClick={onDelete}
-            disabled={!canDelete}
-            danger
-          >
-            <IconTrash />
-          </IconBtn>
-        </div>
-      ) : null}
-
-      {active ? (
-        <>
-          <TrimHandle
-            edge="start"
-            value={clip.trimStart}
-            onValue={onTrimStart}
-            pxPerSec={pxPerSec}
-          />
-          <TrimHandle
-            edge="end"
-            value={clip.trimEnd}
-            onValue={onTrimEnd}
-            pxPerSec={pxPerSec}
-          />
-        </>
-      ) : null}
-    </div>
-  );
-}
-
-function TrimHandle({
-  edge,
-  value,
-  onValue,
-  pxPerSec,
-}: {
-  edge: "start" | "end";
-  value: number;
-  onValue: (next: number) => void;
-  pxPerSec: number;
-}) {
-  return (
-    <button
-      type="button"
-      aria-label={edge === "start" ? "Trim start" : "Trim end"}
-      title={edge === "start" ? "Trim start" : "Trim end"}
-      className={`absolute inset-y-0 z-10 flex w-2.5 cursor-ew-resize items-center justify-center bg-gold hover:bg-gold-strong ${
-        edge === "start" ? "start-0" : "end-0"
-      }`}
-      onPointerDown={(e) => {
-        e.stopPropagation();
-        e.preventDefault();
-        const startX = e.clientX;
-        const origin = value;
-        const live = (ev: PointerEvent) => {
-          onValue(origin + (ev.clientX - startX) / Math.max(8, pxPerSec));
-        };
-        const end = () => {
-          window.removeEventListener("pointermove", live);
-          window.removeEventListener("pointerup", end);
-        };
-        window.addEventListener("pointermove", live);
-        window.addEventListener("pointerup", end);
-      }}
-    >
-      <span className="h-6 w-px bg-gold-ink/50" />
-    </button>
-  );
-}
-
-function SourceTrim({
-  entry,
-  order,
-  trim,
-  srcDur,
-  playheadInClip,
-  onTrim,
-  onTrimToPlayhead,
-}: {
-  entry: BackgroundEntry;
-  order: number;
-  trim: { trimStart: number; trimEnd: number };
-  srcDur: number;
-  playheadInClip: number | null;
-  onTrim: (next: { trimStart: number; trimEnd: number }) => void;
-  onTrimToPlayhead: (edge: "in" | "out") => void;
-}) {
-  const barRef = useRef<HTMLDivElement>(null);
-  const used = Math.max(MIN_CLIP_S, trim.trimEnd - trim.trimStart);
-  const left = srcDur > 0 ? (trim.trimStart / srcDur) * 100 : 0;
-  const width = srcDur > 0 ? (used / srcDur) * 100 : 100;
-
-  const applyAtX = (clientX: number, edge: "in" | "out") => {
-    const el = barRef.current;
-    if (!el) return;
-    const r = el.getBoundingClientRect();
-    const t = Math.max(0, Math.min(srcDur, ((clientX - r.left) / Math.max(1, r.width)) * srcDur));
-    onTrim(edge === "in" ? clampTrim(t, trim.trimEnd, srcDur) : clampTrim(trim.trimStart, t, srcDur));
+  const onTimelineKeyDown = (event: ReactKeyboardEvent<HTMLElement>) => {
+    if ((event.target as HTMLElement).matches("input,button,select,textarea")) return;
+    if (event.key === "ArrowLeft" || event.key === "ArrowRight") { event.preventDefault(); seek(playhead + (event.key === "ArrowLeft" ? -1 : 1) * (event.shiftKey ? 0.01 : STEP_S), event.altKey); }
+    else if (event.key === "Home") { event.preventDefault(); onSeek(0); }
+    else if (event.key === "End") { event.preventDefault(); onSeek(audio || duration); }
+    else if (event.key === "Delete" || event.key === "Backspace") { event.preventDefault(); removeSelected(); }
+    else if (event.altKey && (event.key === "PageUp" || event.key === "PageDown")) { event.preventDefault(); moveSelected(selectedIndex + (event.key === "PageUp" ? -1 : 2)); }
   };
+  const timeAtPointer = (event: ReactPointerEvent) => {
+    const rect = contentRef.current?.getBoundingClientRect();
+    return rect ? (event.clientX - rect.left) / pxPerSecond : 0;
+  };
+  const fit = () => setPxPerSecond(fitPxPerSecond((viewportRef.current?.clientWidth ?? 320) - 2, duration));
 
-  return (
-    <div className="flex flex-col gap-1.5 border-t border-line px-3 py-2 lg:px-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="min-w-0 truncate text-[12px] text-ink">
-          <span className="me-1 tabular-nums text-gold">{order}</span>
-          {entry.name}
-        </span>
-        <span className="text-[12px] tabular-nums text-ink-3">
-          {fmtPrecise(trim.trimStart)}–{fmtPrecise(trim.trimEnd)} of {fmtPrecise(srcDur)}
-          {" · "}
-          {fmtPrecise(used)} used
-        </span>
-        <div className="ms-auto flex gap-1">
-          <button
-            type="button"
-            className="qvs-btn qvs-btn-ghost h-7 px-2 text-[11px]"
-            title="Set In to the playhead in this clip"
-            onClick={() => onTrimToPlayhead("in")}
-          >
-            Trim Start
-          </button>
-          <button
-            type="button"
-            className="qvs-btn qvs-btn-ghost h-7 px-2 text-[11px]"
-            title="Set Out to the playhead in this clip"
-            onClick={() => onTrimToPlayhead("out")}
-          >
-            Trim End
-          </button>
+  return <section className="qvs-tl-dock" aria-label="Background timeline" onKeyDown={onTimelineKeyDown}>
+    <div className="qvs-tl-toolbar">
+      <div><strong>Timeline</strong><output className="qvs-tl-time" aria-label="Current time">{formatTimelineTime(playhead, 3)}</output></div>
+      <div className="qvs-tl-controls" role="group" aria-label="Timeline zoom">
+        <button type="button" className="qvs-btn qvs-btn-ghost" onClick={() => setPxPerSecond((v) => clampPxPerSecond(v / 1.25))} aria-label="Zoom out">−</button>
+        <span>{Math.round(pxPerSecond)} px/s</span>
+        <button type="button" className="qvs-btn qvs-btn-ghost" onClick={() => setPxPerSecond((v) => clampPxPerSecond(v * 1.25))} aria-label="Zoom in">+</button>
+        <button type="button" className="qvs-btn qvs-btn-ghost" onClick={fit}>Fit</button>
+      </div>
+      <label className="qvs-tl-transition"><input type="checkbox" checked={settings.crossfade} onChange={(e) => onChange({ crossfade: e.target.checked })}/> Crossfade
+        {settings.crossfade && <><input type="range" min="0.2" max="1" step="0.1" value={requestedFade} disabled={!hasTransition} aria-label="Transition duration" onChange={(e) => onChange({ transitionDuration: Number(e.target.value) })}/><span>{hasTransition ? `${fade.effective.toFixed(2)}s effective` : "Add another clip to enable"}</span></>}
+      </label>
+      <button type="button" className="qvs-btn qvs-btn-ghost qvs-tl-collapse" aria-expanded={expanded} aria-controls="background-timeline-editor" onClick={() => setExpanded((value) => !value)}>{expanded ? "Hide timeline" : "Show timeline"}</button>
+    </div>
+    <div id="background-timeline-editor" className={`qvs-tl-body ${expanded ? "" : "is-collapsed"}`}>
+    {fade.constrained && <p className="qvs-tl-warning" role="status">Requested {fade.requested.toFixed(2)}s fade is limited to {fade.effective.toFixed(2)}s by a short clip.</p>}
+    <div className="qvs-tl-viewport scroll-thin" ref={viewportRef} tabIndex={0} role="region" aria-label="Scrollable clip timeline">
+      <div className="qvs-tl-content" ref={contentRef} style={{ width }}
+        onPointerDown={(event) => {
+          if ((event.target as HTMLElement).closest("[data-clip]")) return;
+          if (event.pointerType === "touch") {
+            // Do not capture touch pointers: the scroll container must retain
+            // native horizontal panning. A stationary tap still seeks on up.
+            touchSeekRef.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
+            return;
+          }
+          scrubPointerRef.current = event.pointerId;
+          event.currentTarget.setPointerCapture(event.pointerId);
+          seek(timeAtPointer(event), event.altKey);
+        }}
+        onPointerMove={(event) => {
+          if (scrubPointerRef.current === event.pointerId && event.currentTarget.hasPointerCapture(event.pointerId)) seek(timeAtPointer(event), event.altKey);
+        }}
+        onPointerUp={(event) => {
+          const touch = touchSeekRef.current;
+          if (touch?.id === event.pointerId) {
+            touchSeekRef.current = null;
+            if (Math.hypot(event.clientX - touch.x, event.clientY - touch.y) < 8) seek(timeAtPointer(event), event.altKey);
+            return;
+          }
+          if (scrubPointerRef.current !== event.pointerId) return;
+          scrubPointerRef.current = null;
+          if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+        }}
+        onPointerCancel={() => { scrubPointerRef.current = null; touchSeekRef.current = null; }}>
+        <TimeRuler duration={duration} pxPerSecond={pxPerSecond}/>
+        <div className="qvs-tl-track" style={{ height: TRACK_HEIGHT }}>
+          {visibleClips.map((clip, index) => <Clip key={clip.id} clip={clip} index={index} entry={byId.get(clip.sourceId)} selected={clip.id === selected?.id} pxPerSecond={pxPerSecond}
+            overlap={settings.crossfade && index < visibleClips.length - 1 ? fade.effective : 0}
+            onSelect={() => { setSelectedId(clip.id); onSeek(clipSequenceOffset(visibleClips, index, byId, settings.crossfade, requestedFade)); }}
+            onDelete={removeSelected}
+            onTrimDraft={(patch) => setDraftClips(visibleClips.map((item) => item.id === clip.id ? { ...item, ...patch } : item))}
+            onTrimCommit={(patch) => commit(clips.map((item) => item.id === clip.id ? { ...item, ...patch } : item), `Clip ${index + 1} trimmed`)} onTrimCancel={() => setDraftClips(null)} onKeyboardMove={(direction) => { const next = reorderInsertion(clips, index, index + (direction < 0 ? -1 : 2)); commit(next, `Clip moved to position ${next.findIndex((item) => item.id === clip.id) + 1}`); }}
+            onDragStart={(event) => { event.currentTarget.setPointerCapture(event.pointerId); const next = { from: index, insertion: index }; dragRef.current = next; setDrag(next); setSelectedId(clip.id); }}
+            onDragMove={(event) => { if (!event.currentTarget.hasPointerCapture(event.pointerId)) return; const rect = contentRef.current?.getBoundingClientRect(); if (!rect) return; const insertion = edges.findIndex((edge) => event.clientX - rect.left < edge * pxPerSecond); const next = { from: index, insertion: insertion < 0 ? clips.length : insertion }; dragRef.current = next; setDrag(next); }}
+            onDragEnd={(cancelled) => { const activeDrag = dragRef.current; if (activeDrag && !cancelled) { const next = reorderInsertion(clips, activeDrag.from, activeDrag.insertion); commit(next, `Clip moved to position ${next.findIndex((item) => item.id === clip.id) + 1}`); } dragRef.current = null; setDrag(null); }} />)}
+          {drag && <span className="qvs-tl-insertion" style={{ left: (edges[Math.min(drag.insertion, edges.length - 1)] ?? 0) * pxPerSecond }}/>}
+          {audio > 0 && <span className="qvs-tl-audio-end" style={{ left: audio * pxPerSecond }} title="Audio end"/>}
+          <span className="qvs-tl-playhead" style={{ left: Math.min(duration, playhead) * pxPerSecond }} aria-hidden="true"/>
         </div>
       </div>
-      <div
-        ref={barRef}
-        className="relative h-3 overflow-hidden rounded-full bg-line"
-        role="slider"
-        aria-label="Source in and out"
-        aria-valuemin={0}
-        aria-valuemax={srcDur}
-        aria-valuenow={trim.trimStart}
-      >
-        <div
-          className="absolute inset-y-0 rounded-full bg-gold/80"
-          style={{ left: `${left}%`, width: `${Math.max(2, width)}%` }}
-        />
-        {playheadInClip != null && srcDur > 0 ? (
-          <span
-            className="absolute inset-y-0 w-px bg-gold"
-            style={{ left: `${(playheadInClip / srcDur) * 100}%` }}
-          />
-        ) : null}
-        <button
-          type="button"
-          aria-label="Trim start"
-          className="absolute inset-y-0 z-10 w-2 cursor-ew-resize bg-gold"
-          style={{ left: `${left}%` }}
-          onPointerDown={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            const move = (ev: PointerEvent) => applyAtX(ev.clientX, "in");
-            const up = () => {
-              window.removeEventListener("pointermove", move);
-              window.removeEventListener("pointerup", up);
-            };
-            window.addEventListener("pointermove", move);
-            window.addEventListener("pointerup", up);
-          }}
-        />
-        <button
-          type="button"
-          aria-label="Trim end"
-          className="absolute inset-y-0 z-10 w-2 cursor-ew-resize bg-gold"
-          style={{ left: `calc(${left + width}% - 8px)` }}
-          onPointerDown={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            const move = (ev: PointerEvent) => applyAtX(ev.clientX, "out");
-            const up = () => {
-              window.removeEventListener("pointermove", move);
-              window.removeEventListener("pointerup", up);
-            };
-            window.addEventListener("pointermove", move);
-            window.addEventListener("pointerup", up);
-          }}
-        />
-      </div>
     </div>
-  );
+    {selected && selectedEntry && <TrimPanel clip={selected} entry={selectedEntry} onCommit={(patch) => commit(clips.map((item) => item.id === selected.id ? { ...item, ...patch } : item), `Clip ${selectedIndex + 1} trim updated`)}/>}
+    <div className="qvs-tl-footer">
+      <div className="relative" ref={addRef}><button type="button" className="qvs-btn qvs-btn-ghost" onClick={() => setAddOpen((v) => !v)} aria-expanded={addOpen}>+ Add clip</button>
+        {addOpen && <div className="qvs-tl-add" role="group" aria-label="Add background clip">{backgrounds.map((entry) => <button type="button" key={entry.id} onClick={() => { const next = [...clips, makeClip(entry)]; setSelectedId(next.at(-1)?.id ?? null); commit(next, `${entry.name} added`); setAddOpen(false); }}>{entry.name}</button>)}{onOpenLibrary && <button type="button" onClick={() => { setAddOpen(false); onOpenLibrary(); }}>Browse backgrounds…</button>}</div>}
+      </div>
+      <div className="flex flex-wrap gap-1.5" role="group" aria-label="Selected clip actions">
+        <button type="button" className="qvs-btn qvs-btn-ghost px-2" disabled={selectedIndex <= 0} onClick={() => moveSelected(selectedIndex - 1)}>Move earlier</button>
+        <button type="button" className="qvs-btn qvs-btn-ghost px-2" disabled={selectedIndex < 0 || selectedIndex >= clips.length - 1} onClick={() => moveSelected(selectedIndex + 2)}>Move later</button>
+        <button type="button" className="qvs-btn qvs-btn-ghost px-2" disabled={clips.length <= 1} onClick={removeSelected}>Remove clip</button>
+      </div>
+      <p className="text-[11px] text-ink-3">{clips.length} {clips.length === 1 ? "clip" : "clips"} · {formatTimelineTime(sequence)} background{audio ? ` · ${formatTimelineTime(audio)} recitation` : ""}{audio > sequence + 0.1 ? " · Background repeats to cover audio" : ""}</p>
+    </div>
+    <div className="sr-only" aria-live="polite">{announcement}</div>
+    </div>
+  </section>;
 }
 
-function sourceTimeAtPlayhead(
-  playhead: number,
-  clip: BackgroundClip,
-  clips: BackgroundClip[],
-  byId: Map<string, BackgroundEntry>,
-  crossfade: boolean,
-  requested: number,
-  seq: number,
-  audio: number,
-): number | null {
-  if (!clips.length) return null;
-  const seqT = mapAudioToSequence(playhead, seq, audio || seq);
-  const layers = layersAtTime(seqT, clips, byId, crossfade, requested);
-  const hit = layers.find((l) => clips[l.index]?.id === clip.id);
-  if (hit) return hit.sourceTime;
-  return null;
+function TimeRuler({ duration, pxPerSecond }: { duration: number; pxPerSecond: number }) {
+  return <div className="qvs-tl-ruler" aria-hidden="true">{rulerTicks(duration, pxPerSecond).map((time) => <span key={time} style={{ left: time * pxPerSecond }}><i/>{formatTimelineTime(time, time < 10 ? 1 : 0)}</span>)}</div>;
 }
 
-function fmtPrecise(seconds: number): string {
-  if (!Number.isFinite(seconds) || seconds < 0) return "0:00.0";
-  const m = Math.floor(seconds / 60);
-  const s = seconds - m * 60;
-  const whole = Math.floor(s);
-  const tenth = Math.round((s - whole) * 10);
-  const adj = tenth === 10 ? { whole: whole + 1, tenth: 0 } : { whole, tenth };
-  return `${m}:${String(adj.whole).padStart(2, "0")}.${adj.tenth}`;
-}
-
-function IconBtn({
-  label,
-  title,
-  onClick,
-  disabled,
-  danger,
-  children,
-}: {
-  label: string;
-  title: string;
-  onClick: () => void;
-  disabled?: boolean;
-  danger?: boolean;
-  children: ReactNode;
+function Clip({ clip, index, entry, selected, pxPerSecond, overlap, onSelect, onDelete, onTrimDraft, onTrimCommit, onTrimCancel, onKeyboardMove, onDragStart, onDragMove, onDragEnd }: {
+  clip: BackgroundClip; index: number; entry?: BackgroundEntry; selected: boolean; pxPerSecond: number; overlap: number;
+  onSelect: () => void; onDelete: () => void; onTrimDraft: (patch: Partial<BackgroundClip>) => void; onTrimCommit: (patch: Partial<BackgroundClip>) => void; onTrimCancel: () => void; onKeyboardMove: (direction: -1 | 1) => void;
+  onDragStart: (event: ReactPointerEvent<HTMLButtonElement>) => void; onDragMove: (event: ReactPointerEvent<HTMLButtonElement>) => void; onDragEnd: (cancelled: boolean) => void;
 }) {
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      title={title}
-      disabled={disabled}
-      onClick={(e) => {
-        e.stopPropagation();
-        onClick();
-      }}
-      className={`flex h-6 w-6 items-center justify-center rounded-xs text-ink-2 hover:bg-line-strong hover:text-ink disabled:opacity-35 ${
-        danger ? "hover:text-danger" : ""
-      }`}
-    >
-      {children}
-    </button>
-  );
+  const duration = clipUsedDuration(clip, entry);
+  const source = sourceDuration(entry);
+  const dragTrim = (edge: "in" | "out", event: ReactPointerEvent<HTMLButtonElement>) => {
+    event.stopPropagation(); event.currentTarget.setPointerCapture(event.pointerId);
+    const originX = event.clientX; const origin = edge === "in" ? clip.trimStart : clip.trimEnd; let finalPatch: Partial<BackgroundClip> = {};
+    const move = (nextEvent: PointerEvent) => { const delta = (nextEvent.clientX - originX) / pxPerSecond; finalPatch = edge === "in" ? clampTrim(origin + delta, clip.trimEnd, source) : clampTrim(clip.trimStart, origin + delta, source); onTrimDraft(finalPatch); };
+    const finish = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", finish); window.removeEventListener("pointercancel", cancel); onTrimCommit(finalPatch); };
+    const cancel = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", finish); window.removeEventListener("pointercancel", cancel); onTrimCancel(); };
+    window.addEventListener("pointermove", move); window.addEventListener("pointerup", finish); window.addEventListener("pointercancel", cancel);
+  };
+  return <article data-clip className={`qvs-tl-clip ${selected ? "is-selected" : ""}`} style={{ width: duration * pxPerSecond, marginInlineEnd: -overlap * pxPerSecond }} tabIndex={0} aria-label={`Clip ${index + 1}: ${entry?.name ?? clip.sourceId}, ${formatTimelineTime(duration)}`} aria-current={selected ? "true" : undefined}
+    onClick={onSelect} onFocus={() => !selected && onSelect()} onKeyDown={(event) => { if (event.altKey && (event.key === "ArrowLeft" || event.key === "ArrowRight")) { event.preventDefault(); onKeyboardMove(event.key === "ArrowLeft" ? -1 : 1); } else if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onSelect(); } else if ((event.key === "Delete" || event.key === "Backspace") && selected) { event.preventDefault(); onDelete(); } }}>
+    {entry?.thumb ? <img src={entry.thumb} alt=""/> : <div className="qvs-tl-placeholder"/>}
+    <span className="qvs-tl-clip-label"><b>{index + 1}</b> {entry?.name ?? clip.sourceId}<small>{formatTimelineTime(duration)}</small></span>
+    <button type="button" className="qvs-tl-grip" aria-label={`Drag clip ${index + 1} to reorder`} onClick={(e) => e.stopPropagation()} onPointerDown={onDragStart} onPointerMove={onDragMove} onPointerUp={() => onDragEnd(false)} onPointerCancel={() => onDragEnd(true)}>⠿</button>
+    {selected && <><button type="button" className="qvs-tl-handle is-in" aria-label="Trim In" onPointerDown={(e) => dragTrim("in", e)}/><button type="button" className="qvs-tl-handle is-out" aria-label="Trim Out" onPointerDown={(e) => dragTrim("out", e)}/></>}
+    {overlap > 0 && <span className="qvs-tl-overlap" style={{ width: overlap * pxPerSecond }} title={`${overlap.toFixed(2)} second transition overlap`}/>}
+  </article>;
 }
 
-function IconGrip() {
-  return (
-    <svg width="10" height="12" viewBox="0 0 10 12" fill="currentColor" aria-hidden="true">
-      <circle cx="3" cy="2" r="1" />
-      <circle cx="7" cy="2" r="1" />
-      <circle cx="3" cy="6" r="1" />
-      <circle cx="7" cy="6" r="1" />
-      <circle cx="3" cy="10" r="1" />
-      <circle cx="7" cy="10" r="1" />
-    </svg>
-  );
-}
-
-function IconTrim() {
-  return (
-    <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
-      <path d="M3 1.5v9M9 1.5v9M3 6h6" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
-    </svg>
-  );
-}
-
-function IconCopy() {
-  return (
-    <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
-      <rect x="3.5" y="3.5" width="7" height="7" rx="1" stroke="currentColor" strokeWidth="1.3" />
-      <path d="M8.5 3.2V2.5A1 1 0 0 0 7.5 1.5h-5A1 1 0 0 0 1.5 2.5v5a1 1 0 0 0 1 1h.7" stroke="currentColor" strokeWidth="1.3" />
-    </svg>
-  );
-}
-
-function IconTrash() {
-  return (
-    <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
-      <path d="M2 3.5h8M5 3.5V2h2v1.5M3.2 3.5l.5 6.2h4.6l.5-6.2" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
-function IconChevL() {
-  return (
-    <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
-      <path d="M6.5 1.5 3 5l3.5 3.5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
-function IconChevR() {
-  return (
-    <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
-      <path d="M3.5 1.5 7 5l-3.5 3.5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
-function IconPlus() {
-  return (
-    <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
-      <path d="M6 2v8M2 6h8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-    </svg>
-  );
+function TrimPanel({ clip, entry, onCommit }: { clip: BackgroundClip; entry: BackgroundEntry; onCommit: (patch: Partial<BackgroundClip>) => void }) {
+  const duration = sourceDuration(entry);
+  const [draft, setDraft] = useState(() => clampTrim(clip.trimStart, clip.trimEnd, duration));
+  const [inText, setInText] = useState(() => formatTimelineTime(clip.trimStart));
+  const [outText, setOutText] = useState(() => formatTimelineTime(clip.trimEnd));
+  useEffect(() => {
+    setDraft(clampTrim(clip.trimStart, clip.trimEnd, duration));
+    setInText(formatTimelineTime(clip.trimStart));
+    setOutText(formatTimelineTime(clip.trimEnd));
+  }, [clip.id, clip.trimStart, clip.trimEnd, duration]);
+  const update = (edge: "in" | "out", value: number, commitNow = false) => { const next = edge === "in" ? clampTrim(value, draft.trimEnd, duration) : clampTrim(draft.trimStart, value, duration); setDraft(next); if (commitNow) onCommit(next); };
+  const timeInput = (edge: "in" | "out") => {
+    const raw = edge === "in" ? inText : outText;
+    const setRaw = edge === "in" ? setInText : setOutText;
+    const commitText = () => {
+      const parsed = parseTimelineTime(raw);
+      if (parsed == null) {
+        setRaw(formatTimelineTime(edge === "in" ? draft.trimStart : draft.trimEnd));
+        return;
+      }
+      const next = edge === "in" ? clampTrim(parsed, draft.trimEnd, duration) : clampTrim(draft.trimStart, parsed, duration);
+      setDraft(next);
+      setInText(formatTimelineTime(next.trimStart));
+      setOutText(formatTimelineTime(next.trimEnd));
+      onCommit(next);
+    };
+    return <input className="qvs-input qvs-tl-time-input" inputMode="decimal" aria-label={`${edge === "in" ? "In" : "Out"} time`} aria-describedby="qvs-tl-time-help" value={raw} onChange={(e) => setRaw(e.target.value)} onBlur={commitText} onKeyDown={(e) => { if (e.key === "Enter") { e.currentTarget.blur(); } }}/ >;
+  };
+  const updateRange = (edge: "in" | "out", value: number, commitNow = false) => {
+    update(edge, value, commitNow);
+    const next = edge === "in" ? clampTrim(value, draft.trimEnd, duration) : clampTrim(draft.trimStart, value, duration);
+    setInText(formatTimelineTime(next.trimStart));
+    setOutText(formatTimelineTime(next.trimEnd));
+  };
+  const commitRange = (edge: "in" | "out", value: number) => updateRange(edge, value, true);
+  return <div className="qvs-tl-trim-panel"><div><strong>{entry.name}</strong><span>{formatTimelineTime(draft.trimEnd - draft.trimStart, 3)} used</span></div><div className="qvs-tl-trim-fields"><label>In {timeInput("in")}<input type="range" min={0} max={Math.max(0, draft.trimEnd - MIN_CLIP_S)} step={0.01} value={draft.trimStart} aria-label="In point" onChange={(e) => updateRange("in", Number(e.target.value))} onPointerUp={(e) => commitRange("in", Number(e.currentTarget.value))} onKeyUp={(e) => commitRange("in", Number(e.currentTarget.value))}/></label><label>Out {timeInput("out")}<input type="range" min={draft.trimStart + MIN_CLIP_S} max={duration} step={0.01} value={draft.trimEnd} aria-label="Out point" onChange={(e) => updateRange("out", Number(e.target.value))} onPointerUp={(e) => commitRange("out", Number(e.currentTarget.value))} onKeyUp={(e) => commitRange("out", Number(e.currentTarget.value))}/></label></div><span id="qvs-tl-time-help" className="sr-only">Use seconds or minutes and seconds, for example 1:02.25.</span></div>;
 }

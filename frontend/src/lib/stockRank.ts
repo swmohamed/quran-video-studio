@@ -38,7 +38,8 @@ export function rankStockItems(
   const wantDur = audioDuration != null && audioDuration > 0;
   const target = targetOrientation;
 
-  const key = (item: StockItem): [number, number, number, number, number] => {
+  const key = (item: StockItem): [number, number, number, number, number, number] => {
+    const queryScore = item.kind === "video" ? (item.queryScore ?? 1) : 1;
     const suit = item.kind === "video" ? (item.suitScore ?? 1) : 1;
     let durBucket = 0;
     let durDelta = 0;
@@ -59,12 +60,12 @@ export function rankStockItems(
     const orient = itemOrientation(item);
     const orientBucket = target && orient ? (orient === target ? 0 : 1) : 0;
     const res = -((item.width ?? 0) * (item.height ?? 0));
-    return [suit, durBucket, durDelta, orientBucket, res];
+    return [queryScore, suit, durBucket, durDelta, orientBucket, res];
   };
 
   return [...items].sort((a, b) => {
     const ka = key(a);
     const kb = key(b);
-    return ka[0] - kb[0] || ka[1] - kb[1] || ka[2] - kb[2] || ka[3] - kb[3] || ka[4] - kb[4];
+    return ka[0] - kb[0] || ka[1] - kb[1] || ka[2] - kb[2] || ka[3] - kb[3] || ka[4] - kb[4] || ka[5] - kb[5];
   });
 }

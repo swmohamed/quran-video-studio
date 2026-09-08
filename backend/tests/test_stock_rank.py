@@ -10,8 +10,8 @@ from app.renderer.background import background_filter, background_input_args
 from app.renderer.encode import QUALITY_TIERS, build_args, build_filter_complex
 from app.renderer.text import text_supersample
 from app.models.schemas import BackgroundSettings
-from app.services.stock import classify_orientation, rank_stock_items
-from app.services.stock_smart import expand_video_queries, suitability_bucket, tags_from_pexels_video
+from app.services.stock import _preferred_video_file, classify_orientation, rank_stock_items
+from app.services.stock_smart import expand_video_queries, query_match_bucket, suitability_bucket, tags_from_pexels_video
 
 all_pass = True
 
@@ -151,9 +151,43 @@ check("crowd bucket is deprioritized", suitability_bucket(
 check("calm ocean preferred", suitability_bucket(
     {"kind": "video", "tags": "calm peaceful cinematic ocean"}, "ocean") == 0)
 
+print("== query relevance ranking ==")
+check("exact subject metadata is a direct match", query_match_bucket(
+    {"tags": "slow ocean waves at sunset"}, "ocean") == 0)
+check("missing metadata stays neutral", query_match_bucket(
+    {"name": "Pexels video 42"}, "ocean") == 1)
+check("unrelated metadata is deprioritized", query_match_bucket(
+    {"tags": "cinematic misty mountains"}, "ocean") == 2)
+relevant = rank_stock_items([
+    {"id": "ocean-short", "kind": "video", "duration": 9, "orientation": "portrait",
+     "tags": "ocean waves", "width": 1080, "height": 1920},
+    {"id": "mountain-long", "kind": "video", "duration": 90, "orientation": "portrait",
+     "tags": "cinematic peaceful mountains", "width": 1080, "height": 1920},
+], audio_duration=42, target_orientation="portrait", user_query="ocean")
+check("direct subject beats unrelated long clip", [i["id"] for i in relevant] == ["ocean-short", "mountain-long"],
+      str([i["id"] for i in relevant]))
+
+print("== source quality selection ==")
+portrait_files = [
+    {"file_type": "video/mp4", "link": "hd.mp4", "width": 1080, "height": 1920},
+    {"file_type": "video/mp4", "link": "4k.mp4", "width": 2160, "height": 3840},
+    {"file_type": "video/mp4", "link": "sd.mp4", "width": 540, "height": 960},
+]
+chosen = _preferred_video_file(portrait_files, "portrait")
+check("prefers highest native source within download limit", chosen is not None and chosen.get("link") == "4k.mp4", str(chosen))
+uhd_chosen = _preferred_video_file(portrait_files, "portrait", "uhd")
+check("UHD export selects native UHD source", uhd_chosen is not None and uhd_chosen.get("link") == "4k.mp4", str(uhd_chosen))
+pixabay_chosen = _preferred_video_file([
+    {"url": "medium.mp4", "width": 1280, "height": 720},
+    {"url": "large.mp4", "width": 1920, "height": 1080},
+], "landscape")
+check("accepts Pixabay url-shaped video sources", pixabay_chosen is not None and pixabay_chosen.get("url") == "large.mp4", str(pixabay_chosen))
+
 print("== background follows audio length ==")
 args = background_input_args(Path("clip.mp4"), 72.0)
 check("videos loop with -stream_loop -1", args[:3] == ["-stream_loop", "-1", "-i"])
+mkv_args = background_input_args(Path("bg_sequence.mkv"), 40.0)
+check("composed mkv loops with -stream_loop, not -loop", mkv_args[:3] == ["-stream_loop", "-1", "-i"])
 img_args = background_input_args(Path("still.jpg"), 20.0)
 check("images loop with -loop 1", img_args[0] == "-loop" and img_args[1] == "1")
 
@@ -169,7 +203,7 @@ enc = build_args(
 # last -t before output path is the final duration cap
 t_flags = [enc[i + 1] for i, a in enumerate(enc) if a == "-t"]
 check("encode -t matches audio duration", "20.000" in t_flags, str(t_flags))
-check("high quality is CRF 16 medium", QUALITY_TIERS["high"] == {"crf": 16, "preset": "medium"})
+check("quality tiers are distinct", QUALITY_TIERS["max"]["crf"] < QUALITY_TIERS["high"]["crf"] < QUALITY_TIERS["small"]["crf"])
 check("x264 high profile", "-profile:v" in enc and enc[enc.index("-profile:v") + 1] == "high")
 check("pix_fmt yuv420p", "-pix_fmt" in enc and enc[enc.index("-pix_fmt") + 1] == "yuv420p")
 check("aac 192k", enc[enc.index("-c:a") + 1] == "aac" and enc[enc.index("-b:a") + 1] == "192k")
@@ -183,7 +217,7 @@ check("fps is on the background only", "fps=30" in bg, bg)
 
 fc = build_filter_complex("[0:v]null[bgv]", [], 0.12, overlay_scale=(1080, 1920))
 check("supersample text is rgba then one lanczos",
-      "format=rgba,scale=1080:1920:flags=lanczos+accurate_rnd+full_chroma_int" in fc, fc)
+      "format=rgba,premultiply=inplace=1,scale=1080:1920:flags=lanczos+accurate_rnd+full_chroma_int,unpremultiply=inplace=1" in fc, fc)
 check("overlays compose in gbrp", "overlay=x=0:y=0:shortest=0:format=gbrp" in fc, fc)
 check("overlays keep straight alpha", ":alpha=straight" in fc, fc)
 check("single final yuv420p after overlays",
