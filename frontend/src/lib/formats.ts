@@ -3,7 +3,7 @@
  * TikTok, Shorts and Reels share output dimensions but stay separate presets
  * so safe zones can be defined (and updated) per platform.
  */
-export type PlatformId = "tiktok" | "shorts" | "reels" | "youtube" | "portrait" | "square";
+export type PlatformId = "tiktok" | "tiktok-landscape" | "shorts" | "reels" | "youtube" | "portrait" | "square";
 
 export interface PlatformPreset {
   label: string;
@@ -15,6 +15,7 @@ export interface PlatformPreset {
 
 export const PLATFORM_PRESETS: Record<PlatformId, PlatformPreset> = {
   tiktok: { label: "TikTok", width: 1080, height: 1920, orientation: "portrait", aspect: "9:16" },
+  "tiktok-landscape": { label: "TikTok Landscape", width: 1920, height: 1080, orientation: "landscape", aspect: "16:9" },
   shorts: { label: "YouTube Shorts", width: 1080, height: 1920, orientation: "portrait", aspect: "9:16" },
   reels: { label: "Instagram Reels", width: 1080, height: 1920, orientation: "portrait", aspect: "9:16" },
   youtube: { label: "YouTube", width: 1920, height: 1080, orientation: "landscape", aspect: "16:9" },
@@ -22,7 +23,7 @@ export const PLATFORM_PRESETS: Record<PlatformId, PlatformPreset> = {
   square: { label: "Square", width: 1080, height: 1080, orientation: "square", aspect: "1:1" },
 };
 
-export const PLATFORM_ORDER: PlatformId[] = ["tiktok", "shorts", "reels", "youtube", "portrait", "square"];
+export const PLATFORM_ORDER: PlatformId[] = ["tiktok", "tiktok-landscape", "shorts", "reels", "youtube", "portrait", "square"];
 
 export const DEFAULT_PLATFORM: PlatformId = "tiktok";
 
@@ -68,6 +69,14 @@ export const SAFE_ZONES: Record<string, { label: string; boxes: SafeZoneBox[] }>
       { top: 8, note: "top bar" },
       { bottom: 18, note: "caption + sound" },
       { end: 13, note: "action rail" },
+    ],
+  },
+  "tiktok-landscape": {
+    label: "TikTok Landscape",
+    boxes: [
+      { top: 5, note: "top bar" },
+      { bottom: 12, note: "caption" },
+      { end: 10, note: "actions" },
     ],
   },
   shorts: {

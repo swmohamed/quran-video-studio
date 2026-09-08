@@ -32,6 +32,7 @@ FADE_SECONDS = 0.28  # subtle verse transition
 # defined per platform (preview-only, frontend).
 PLATFORM_PRESETS: dict[str, dict] = {
     "tiktok": {"label": "TikTok", "width": 1080, "height": 1920, "orientation": "portrait", "aspect": "9:16"},
+    "tiktok-landscape": {"label": "TikTok Landscape", "width": 1920, "height": 1080, "orientation": "landscape", "aspect": "16:9"},
     "shorts": {"label": "YouTube Shorts", "width": 1080, "height": 1920, "orientation": "portrait", "aspect": "9:16"},
     "reels": {"label": "Instagram Reels", "width": 1080, "height": 1920, "orientation": "portrait", "aspect": "9:16"},
     "youtube": {"label": "YouTube", "width": 1920, "height": 1080, "orientation": "landscape", "aspect": "16:9"},

@@ -3,7 +3,7 @@
 Covers:
   - stock download endpoint (real Pexels CDN file, no API key needed)
   - stock search parsing for Pexels & Pixabay (mocked responses — no network)
-  - renders for all 6 platforms -> ffprobe dimensions
+  - renders for all platform presets -> ffprobe dimensions
   - cover-crop: vertical bg in landscape canvas, landscape bg in vertical
     canvas -> no black bars (edge strips carry background content)
   - safe-zone guides never appear in the MP4 (scan frames for guide color)

@@ -3,7 +3,8 @@
 A local web application for creating Quran recitation videos — Quranic Arabic
 text with a traditional verse-end marker, translation, animated background,
 and verse-synced recitation. Defaults to 9:16 for TikTok, Instagram Reels,
-and YouTube Shorts; landscape and square presets are also available.
+and YouTube Shorts. TikTok Landscape (16:9), YouTube landscape, portrait,
+and square presets are also available.
 
 Runs entirely on your machine. No accounts, no watermarks.
 
@@ -28,8 +29,9 @@ Runs entirely on your machine. No accounts, no watermarks.
   number. For example: `الفجر`, `Al-Fajr`, `89`, `٨٩` and `۸۹` all find Al-Fajr.
 - **QCF page fonts in preview** — the live stage can show the same Quran.com
   QCF v2 ayah-end glyph used in the export, once that page font is cached.
-- **Platform presets** — TikTok, Reels, Shorts, YouTube landscape, portrait,
-  and square, with safe-zone overlays in the preview only.
+- **Platform presets** — TikTok vertical, TikTok Landscape (1920×1080),
+  Reels, Shorts, YouTube landscape, portrait, and square, with platform
+  safe-zone overlays in the preview only.
 - **Quality-first exports** — 1080×1920, 4K, or a light 540×960 copy; Small,
   Standard, Social and Best presets. Social produces an H.264 upload master
   tuned for TikTok, Reels and YouTube Shorts.

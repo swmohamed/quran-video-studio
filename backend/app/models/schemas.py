@@ -87,7 +87,7 @@ class RenderRequest(BaseModel):
     toAyah: int = Field(..., ge=1)
     reciter: str = "alafasy"
     translation: str = "en-sahih"
-    platform: Literal["tiktok", "shorts", "reels", "youtube", "portrait", "square"] = "tiktok"
+    platform: Literal["tiktok", "tiktok-landscape", "shorts", "reels", "youtube", "portrait", "square"] = "tiktok"
     resolution: Literal["light", "fhd", "uhd"] = "fhd"  # 0.5x / 1x / 2x of platform dims
     quality: Literal["max", "social", "high", "small"] = "high"  # x264 trade-off tiers
     withLight: bool = False  # also emit a 540-class copy for WhatsApp/small players
@@ -115,7 +115,7 @@ class VisualMatchRequest(BaseModel):
     fromAyah: int = Field(..., ge=1)
     toAyah: int = Field(..., ge=1)
     translation: str = "en-sahih"
-    platform: Literal["tiktok", "shorts", "reels", "youtube", "portrait", "square"] = "tiktok"
+    platform: Literal["tiktok", "tiktok-landscape", "shorts", "reels", "youtube", "portrait", "square"] = "tiktok"
     audioDuration: float | None = None
     excludeIds: list[str] = Field(default_factory=list)
     ayahDurations: list[AyahDurationHint] = Field(default_factory=list)
@@ -125,7 +125,7 @@ class VisualMatchRequest(BaseModel):
 
 class BackgroundSetRequest(BaseModel):
     style: Literal["nature", "symbolic", "mixed", "dark_cinematic"] = "nature"
-    platform: Literal["tiktok", "shorts", "reels", "youtube", "portrait", "square"] = "tiktok"
+    platform: Literal["tiktok", "tiktok-landscape", "shorts", "reels", "youtube", "portrait", "square"] = "tiktok"
     audioDuration: float | None = None
     excludeIds: list[str] = Field(default_factory=list)
     replaceIndex: int | None = Field(default=None, ge=0, le=2)
