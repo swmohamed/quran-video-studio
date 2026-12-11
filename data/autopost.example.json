@@ -1,0 +1,22 @@
+{
+  "mode": "approval",
+  "approvalWaitMinutes": 200,
+  "reciters": ["alafasy", "abdulbasit", "husary", "minshawi", "muaiqly", "dosari", "ayyub", "qatami", "shuraim", "jaber", "banna"],
+  "start": {"surah": 1, "ayah": 1},
+  "maxSeconds": 60,
+  "maxAyahs": 10,
+  "translation": "en-sahih",
+  "platform": "tiktok",
+  "resolution": "fhd",
+  "quality": "social",
+  "useAiVisuals": false,
+  "fallbackBackground": "night-sky",
+  "caption": "سورة {surahAr} ({surahEn}) - الآيات {fromAyah}-{toAyah}\nبصوت القارئ {reciterAr}\n#quran #القرآن_الكريم #قرآن #تلاوة",
+  "tiktok": {
+    "mode": "direct",
+    "privacy": "SELF_ONLY",
+    "disableComment": false,
+    "disableDuet": true,
+    "disableStitch": true
+  }
+}

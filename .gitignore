@@ -32,3 +32,9 @@ Thumbs.db
 
 # Local process logs
 *.log
+
+# Auto-post (local config, TikTok tokens, run state)
+data/autopost.json
+data/autopost_state.json
+data/tiktok_token.json
+autopost.env.bat
