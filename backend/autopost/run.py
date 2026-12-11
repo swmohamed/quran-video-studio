@@ -13,7 +13,7 @@ import time
 from pathlib import Path
 
 from app.core.config import DATA_DIR, OUTPUT_DIR, PLATFORM_PRESETS, ROOT, rel_to_root
-from app.models.schemas import BackgroundClip, BackgroundSettings, RenderRequest
+from app.models.schemas import BackgroundClip, BackgroundSettings, RenderRequest, TextSettings
 from app.renderer import jobs
 from app.services import ayah_visuals, quran as qsvc, reciters as recsvc, stock as stocksvc
 from app.api.routes import preview_duration
@@ -31,6 +31,9 @@ DEFAULTS: dict = {
     "mode": "approval",          # approval = Telegram Post/Skip first; auto = post straight away
     "approvalWaitMinutes": 200,  # how long one run waits for your answer (0 = just check; next run keeps waiting)
     "deleteAfterPost": False,
+    # Text style: no dark box behind the text (the footage shows fully); a soft
+    # outline keeps it readable. darkOverlay/brightness lightly tone the footage.
+    "style": {"textBox": False, "outline": True, "darkOverlay": 18, "brightness": 95},
     "tiktok": {"mode": "direct", "privacy": "SELF_ONLY", "disableComment": False,
                "disableDuet": True, "disableStitch": True},
 }
@@ -108,7 +111,9 @@ def build_background(surah: int, a0: int, a1: int, durs: list[tuple[int, float]]
         log.info("Visual themes: %s", ", ".join(f"{s['ayah']}:{s['theme']}" for s in res["slots"]))
     except Exception as exc:  # no stock keys / network: fall back, never skip the post
         log.warning("Visual match failed (%s); using fallback background.", exc)
-    bg = BackgroundSettings(id=_fallback_id(cfg["fallbackBackground"]), clips=clips, crossfade=True)
+    st = cfg["style"]
+    bg = BackgroundSettings(id=_fallback_id(cfg["fallbackBackground"]), clips=clips, crossfade=True,
+                            darkOverlay=int(st["darkOverlay"]), brightness=int(st["brightness"]))
     return bg, keys, credits
 
 
@@ -127,6 +132,13 @@ def _fallback_id(wanted: str) -> str:
             img.putdata([(10, 14 + y // 80, 28 + y // 40) for y in range(1920) for _ in range(1080)])
             img.save(path)
         return path.stem
+
+
+def text_style(cfg: dict) -> TextSettings:
+    ts = TextSettings()
+    ts.card.visible = bool(cfg["style"]["textBox"])
+    ts.outline = bool(cfg["style"]["outline"])
+    return ts
 
 
 def render(req: RenderRequest, timeout_min: float = 45) -> tuple[Path, Path | None]:
@@ -184,7 +196,7 @@ def make_video(state: dict, cfg: dict) -> dict:
     req = RenderRequest(surah=surah, fromAyah=a0, toAyah=a1, reciter=rec["id"],
                         translation=cfg["translation"], platform=cfg["platform"],
                         resolution=cfg["resolution"], quality=cfg["quality"], background=bg,
-                        withLight=cfg["mode"] == "approval")
+                        withLight=cfg["mode"] == "approval", text=text_style(cfg))
     t0 = time.time()
     log.info("Rendering the video; this usually takes several minutes.")
     path, preview = render(req, float(cfg.get("renderTimeoutMinutes", 45)))
@@ -234,6 +246,7 @@ def main(dry_run: bool = False) -> int:
                                   logging.FileHandler(OUTPUT_DIR / "autopost.log", encoding="utf-8")])
     cfg = _load(CONFIG_FILE, DEFAULTS)
     cfg["tiktok"] = {**DEFAULTS["tiktok"], **cfg.get("tiktok", {})}
+    cfg["style"] = {**DEFAULTS["style"], **cfg.get("style", {})}
     state = _load(STATE_FILE, {"cursor": cfg["start"], "pending": None, "history": [], "usedBackgrounds": []})
     try:
         job = state.get("pending")
