@@ -17,6 +17,6 @@
   "fallbackBackground": "night-sky",
   "caption": "سورة {surahAr} ({surahEn}) - الآيات {fromAyah}-{toAyah}\nبصوت القارئ {reciterAr}\n#quran #القرآن_الكريم #قرآن #تلاوة",
   "poster": "zernio",
-  "zernio": {"privacy": "PUBLIC_TO_EVERYONE", "allowComment": true, "allowDuet": false, "allowStitch": false},
+  "zernio": {"privacy": "PUBLIC_TO_EVERYONE", "allowComment": true, "allowDuet": false, "allowStitch": false, "linkWaitMinutes": 10},
   "tiktok": {"mode": "direct", "privacy": "SELF_ONLY", "disableComment": false, "disableDuet": true, "disableStitch": true}
 }

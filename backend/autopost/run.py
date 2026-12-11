@@ -50,7 +50,8 @@ DEFAULTS: dict = {
     # tiktok = TikTok's own Content Posting API with our app (private only until audited).
     "poster": "zernio",
     "zernio": {"privacy": "PUBLIC_TO_EVERYONE", "allowComment": True, "allowDuet": False,
-               "allowStitch": False, "username": ""},
+               "allowStitch": False, "username": "",
+               "linkWaitMinutes": 10},  # how long to wait for the TikTok link for the Telegram note
     "tiktok": {"mode": "direct", "privacy": "SELF_ONLY", "disableComment": False,
                "disableDuet": True, "disableStitch": True},
 }
@@ -296,7 +297,16 @@ def _post(job: dict, cfg: dict) -> dict:
     if cfg.get("poster", "zernio") == "zernio":
         res = zernio.post_video(path, job["caption"], cfg["zernio"])
         log.info("Zernio post %s: %s %s", res["publishId"], res["status"], res["url"])
-        return {"publishId": res["publishId"], "status": res["status"], "url": res["url"], "via": "zernio"}
+        wait = float(cfg["zernio"].get("linkWaitMinutes", 10)) * 60
+        if not res["url"] and res["publishId"] and res["status"] != "ALREADY_POSTED" and wait > 0:
+            log.info("Waiting up to %.0f min for TikTok's link to the video.", wait / 60)
+            got = zernio.wait_url(res["publishId"], wait)
+            log.info("Zernio post %s now: %s %s %s", res["publishId"], got["status"], got["url"], got["error"])
+            res["status"], res["url"] = got["status"] or res["status"], got["url"]
+            if got["status"] == "failed":
+                res["error"] = got["error"] or "TikTok refused the video"
+        return {"publishId": res["publishId"], "status": res["status"], "url": res["url"], "via": "zernio",
+                **({"error": res["error"]} if res.get("error") else {})}
     res = tiktok.post_video(path, job["caption"], cfg["tiktok"])
     status = tiktok.wait_status(res["publish_id"])
     log.info("TikTok %s: %s", res["publish_id"], status.get("status"))
@@ -337,9 +347,13 @@ def handle(job: dict, state: dict, cfg: dict) -> str:
         _save_state(state)
     entry = _post(job, cfg)
     _finish(state, job, entry, cfg)
-    link = f"\n{entry['url']}" if entry.get("url") else ""
-    _notify(f"✅ اتنشر على TikTok: سورة {job['surahAr']} {job['fromAyah']}-{job['toAyah']}"
-            f" بصوت {job.get('reciterAr', '')}{link}")
+    what = f"سورة {job['surahAr']} {job['fromAyah']}-{job['toAyah']} بصوت {job.get('reciterAr', '')}"
+    if entry.get("error"):  # accepted by Zernio, then refused by TikTok; not retried (it would duplicate)
+        _notify(f"⚠️ TikTok رفض {what}: {entry['error']}")
+    elif entry.get("url"):
+        _notify(f"✅ اتنشر على TikTok: {what}\n{entry['url']}")
+    else:
+        _notify(f"✅ اتبعت لـ TikTok: {what}\nلسه بيتجهز، هيظهر على حسابك خلال دقايق.")
     return "done"
 
 
