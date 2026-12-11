@@ -21,8 +21,8 @@ stored on any other server.
 advertising. Videos and captions go only to TikTok, and to the owner's own
 Telegram chat for approval.
 
-**Deleting.** The owner can revoke access at any time in the TikTok app
-(Settings and privacy → Security → Apps and services) and delete the token file
+**Deleting.** The owner can revoke access at any time in the TikTok app's
+settings, where it lists the apps that have access to the account, and delete the token file
 or GitHub secrets.
 
 **Contact.** Open an issue at
