@@ -176,7 +176,17 @@ text/audio come from.
 with TikTok's official [Content Posting API](https://developers.tiktok.com/docs/en/content-posting-api-get-started).
 Each run:
 
-1. **Ayat** — takes the next ayat in order from where the last post stopped
+1. **Ayat** — `"selection": "popular"` (the default) picks from the well-known
+   passages in `data/passages.json` (Ayat al-Kursi, the end of Al-Baqarah,
+   Yasin, Ar-Rahman, Al-Mulk, Juz' Amma, verses on patience, mercy and dua…).
+   Every passage is used once, in shuffled order, before any comes back, and
+   none repeats within `minRepeatDays` (30). Some slots follow the day:
+   Al-Kahf on Friday, night verses (Al-Mulk, Al-Waqi'ah, the Mu'awwidhat…) in
+   the late slots, fasting verses in Ramadan and Hajj verses on 1–13 Dhul
+   Hijjah (Hijri dates computed offline; `hijriOffsetDays` corrects a one-day
+   difference). Edit `data/passages.json` to add or remove passages; a line's
+   optional `title` becomes the first line of the caption.
+   `"selection": "order"` instead takes the next ayat in order from `start`
    (up to `maxSeconds` of recitation / `maxAyahs`, never across a surah end).
    Progress is kept in `data/autopost_state.json`, so nothing repeats.
 2. **Reciter** — one reciter per day, rotating through `reciters`
@@ -206,7 +216,7 @@ Each run:
    `https://api.telegram.org/bot<TOKEN>/getUpdates`) in `TELEGRAM_CHAT_ID`.
    `autopost.env.bat` is git-ignored.
 3. **Config** — `copy data\autopost.example.json data\autopost.json` and edit
-   (start surah/ayah, reciters, mode, privacy, caption).
+   (selection, reciters, mode, privacy, caption).
 4. **Log in once** — `autopost.bat login` opens TikTok in the browser. The token
    is saved to `data/tiktok_token.json` (git-ignored) and refreshed
    automatically; log in again only if it has not run for ~180 days.

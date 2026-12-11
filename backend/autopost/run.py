@@ -17,12 +17,19 @@ from app.models.schemas import BackgroundClip, BackgroundSettings, RenderRequest
 from app.renderer import jobs
 from app.services import ayah_visuals, quran as qsvc, reciters as recsvc, stock as stocksvc
 from app.api.routes import preview_duration
-from autopost import telegram, tiktok
+from autopost import passages as passlib, telegram, tiktok
 
 CONFIG_FILE = Path(os.environ.get("AUTOPOST_CONFIG") or DATA_DIR / "autopost.json")
 STATE_FILE = DATA_DIR / "autopost_state.json"
 DEFAULTS: dict = {
     "reciters": [],              # empty = every reciter in data/reciters.json, one per day
+    # popular = well-known passages from data/passages.json, shuffled, none repeated within
+    # minRepeatDays, with Friday / night / Ramadan / Hajj picks; order = go through the mushaf from "start"
+    "selection": "popular",
+    "passagesFile": "",          # empty = data/passages.json
+    "minRepeatDays": 30,
+    "passageMaxSeconds": 75,     # passages are sized for about 50 s; room for slower reciters
+    "hijriOffsetDays": 0,        # set to 1 or -1 if Ramadan / Dhul Hijjah start a day off locally
     "start": {"surah": 1, "ayah": 1},
     "maxSeconds": 60, "maxAyahs": 10,
     "translation": "en-sahih", "platform": "tiktok", "resolution": "fhd", "quality": "social",
@@ -76,9 +83,14 @@ def next_range(cursor: dict, cfg: dict, reciter: str) -> tuple[int, int, int, li
     surah, ayah = int(cursor["surah"]), int(cursor["ayah"])
     count = qsvc.get_surah(surah)["ayahCount"]
     end = min(count, ayah + int(cfg["maxAyahs"]) - 1)
+    return _fit(surah, ayah, end, reciter, float(cfg["maxSeconds"]))
+
+
+def _fit(surah: int, ayah: int, end: int, reciter: str, limit: float) -> tuple[int, int, int, list[tuple[int, float]]]:
+    """Ayat from ayah to end, cut at the last whole ayah that fits in limit seconds."""
     picked, acc = [], 0.0
     for a, d in _ayah_durations(surah, ayah, end, reciter):
-        if picked and acc + d > float(cfg["maxSeconds"]):
+        if picked and acc + d > limit:
             break
         picked.append((a, d))
         acc += d
@@ -89,6 +101,19 @@ def _advance(surah: int, last: int) -> dict:
     if last < qsvc.get_surah(surah)["ayahCount"]:
         return {"surah": surah, "ayah": last + 1}
     return {"surah": surah % 114 + 1, "ayah": 1}
+
+
+def _passages_file(cfg: dict) -> Path:
+    f = cfg.get("passagesFile")
+    return (ROOT / f) if f else DATA_DIR / "passages.json"
+
+
+def next_passage(state: dict, cfg: dict, reciter: str) -> tuple[dict, tuple[int, int, int, list[tuple[int, float]]]]:
+    p = passlib.pick(passlib.load(_passages_file(cfg)), state.setdefault("passages", {}),
+                     dt.datetime.now(), cfg)
+    count = qsvc.get_surah(int(p["surah"]))["ayahCount"]
+    end = min(count, int(p["to"]))
+    return p, _fit(int(p["surah"]), int(p["from"]), end, reciter, float(cfg["passageMaxSeconds"]))
 
 
 def build_background(surah: int, a0: int, a1: int, durs: list[tuple[int, float]],
@@ -200,7 +225,14 @@ def _finish(state: dict, job: dict, entry: dict, cfg: dict) -> None:
 
 def make_video(state: dict, cfg: dict) -> dict:
     rec = reciter_for_today(cfg)
-    surah, a0, a1, durs = next_range(state["cursor"], cfg, rec["id"])
+    passage = None
+    if cfg.get("selection", "popular") == "order":
+        surah, a0, a1, durs = next_range(state["cursor"], cfg, rec["id"])
+    else:
+        passage, (surah, a0, a1, durs) = next_passage(state, cfg, rec["id"])
+        if a1 < int(passage["to"]):
+            log.info("Passage %s is longer than %ss with this reciter; ending at ayah %s.",
+                     passage["id"], cfg["passageMaxSeconds"], a1)
     log.info("Next: surah %s ayat %s-%s, reciter %s", surah, a0, a1, rec["id"])
     bg, keys, credits = build_background(surah, a0, a1, durs, cfg, state["usedBackgrounds"])
     req = RenderRequest(surah=surah, fromAyah=a0, toAyah=a1, reciter=rec["id"],
@@ -214,12 +246,18 @@ def make_video(state: dict, cfg: dict) -> dict:
     meta = qsvc.get_surah(surah)
     names = {"surahAr": meta.get("arabicName", ""), "surahEn": meta.get("englishName", ""),
              "reciter": rec.get("name", rec["id"]), "reciterAr": rec.get("arabicName") or rec.get("name", rec["id"])}
-    caption = cfg["caption"].format(**names, surah=surah, fromAyah=a0, toAyah=a1,
+    title = (passage or {}).get("title", "")
+    caption = cfg["caption"].format(**names, surah=surah, fromAyah=a0, toAyah=a1, title=title,
                                     credits=", ".join(dict.fromkeys(credits)))
+    if a0 == a1:
+        caption = caption.replace(f"الآيات {a0}-{a1}", f"الآية {a0}")
+    if title and "{title}" not in cfg["caption"]:
+        caption = f"{title}\n{caption}"
     job = {**names, "file": rel_to_root(path), "preview": rel_to_root(preview) if preview else None,
            "caption": caption,
            "surah": surah, "fromAyah": a0, "toAyah": a1, "reciter": rec["id"], "backgrounds": keys,
-           "next": _advance(surah, a1)}
+           "passage": passage["id"] if passage else None,
+           "next": _advance(surah, a1) if passage is None else state["cursor"]}
     state["pending"] = job
     state["usedBackgrounds"] = (state["usedBackgrounds"] + keys)[-200:]
     _save_state(state)

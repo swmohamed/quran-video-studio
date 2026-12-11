@@ -3,6 +3,8 @@
   "approvalWaitMinutes": 200,
   "style": {"textBox": false, "outline": true, "darkOverlay": 18, "brightness": 95, "arabicFont": "notonaskh", "arabicSize": 76, "translationFont": "inter", "translationSize": 38, "translationLineHeight": 1.45, "translationColor": "#ffffff"},
   "reciters": ["alafasy", "abdulbasit", "husary", "minshawi", "muaiqly", "dosari", "ayyub", "qatami", "shuraim", "jaber", "banna"],
+  "selection": "popular",
+  "minRepeatDays": 30,
   "start": {"surah": 1, "ayah": 1},
   "maxSeconds": 60,
   "maxAyahs": 10,
