@@ -200,9 +200,23 @@ def render(req: RenderRequest, timeout_min: float = 45) -> tuple[Path, Path | No
     return ROOT / job.result["path"], (OUTPUT_DIR / light if light else None)
 
 
+def _key(job: dict) -> str:
+    return Path(job["file"]).stem[-40:]  # same on every run, so a later run can match the button
+
+
+def _notify(text: str) -> None:
+    """Best-effort Telegram note in either mode; a Telegram problem never fails a post."""
+    if not (os.environ.get("TELEGRAM_BOT_TOKEN") and os.environ.get("TELEGRAM_CHAT_ID")):
+        return
+    try:
+        telegram.notify(text)
+    except Exception as exc:
+        log.warning("Telegram note not sent: %s", exc)
+
+
 def _approve(job: dict, state: dict, cfg: dict) -> str | None:
     """Approval mode: send once, then wait for Post / Skip. Returns 'post', 'skip' or None."""
-    key = Path(job["file"]).stem[-40:]  # same on every run, so a later run can match the button
+    key = _key(job)
     if not job.get("sentToTelegram"):
         text = (f"فيديو جديد جاهز\nسورة {job['surahAr']} - الآيات {job['fromAyah']} إلى {job['toAyah']}"
                 f"\nالقارئ: {job['reciterAr']}\n\nوصف TikTok:\n{job['caption']}")
@@ -215,9 +229,9 @@ def _approve(job: dict, state: dict, cfg: dict) -> str | None:
     decision = telegram.wait_decision(key, state, wait * 60)
     _save_state(state)
     if decision == "post":
-        telegram.notify(f"✅ وصلني Post: بنشر سورة {job['surahAr']} {job['fromAyah']}-{job['toAyah']} على TikTok دلوقتي.")
+        _notify(f"✅ وصلني Post: بنشر سورة {job['surahAr']} {job['fromAyah']}-{job['toAyah']} على TikTok دلوقتي.")
     elif decision == "skip":
-        telegram.notify(f"⏭ اتخطيت سورة {job['surahAr']} {job['fromAyah']}-{job['toAyah']}.")
+        _notify(f"⏭ اتخطيت سورة {job['surahAr']} {job['fromAyah']}-{job['toAyah']}.")
     return decision
 
 
@@ -308,11 +322,24 @@ def handle(job: dict, state: dict, cfg: dict) -> str:
         _save_state(state)
     elif job.get("decision") == "post":
         log.info("Posting %s %s-%s again (you pressed Post earlier).", job["surahEn"], job["fromAyah"], job["toAyah"])
+    elif job.get("sentToTelegram"):
+        # Auto mode, but this video was sent for approval before the switch: honor a Skip
+        # pressed since, otherwise post it like any other video.
+        try:
+            if telegram.wait_decision(_key(job), state, 0) == "skip":
+                log.info("You skipped %s %s-%s on Telegram; not posting it.", job["surahEn"], job["fromAyah"], job["toAyah"])
+                _finish(state, job, {"status": "SKIPPED"}, cfg)
+                _notify(f"⏭ اتخطيت سورة {job['surahAr']} {job['fromAyah']}-{job['toAyah']}.")
+                return "done"
+        except Exception as exc:
+            log.warning("Could not check Telegram for a Skip (%s); posting.", exc)
+        job["decision"] = "post"
+        _save_state(state)
     entry = _post(job, cfg)
     _finish(state, job, entry, cfg)
-    if cfg["mode"] == "approval":
-        link = f"\n{entry['url']}" if entry.get("url") else ""
-        telegram.notify(f"✅ اتنشر على TikTok: سورة {job['surahAr']} {job['fromAyah']}-{job['toAyah']}{link}")
+    link = f"\n{entry['url']}" if entry.get("url") else ""
+    _notify(f"✅ اتنشر على TikTok: سورة {job['surahAr']} {job['fromAyah']}-{job['toAyah']}"
+            f" بصوت {job.get('reciterAr', '')}{link}")
     return "done"
 
 
@@ -351,10 +378,8 @@ def main(dry_run: bool = False, skip_pending: bool = False, post_pending: bool =
         return 0
     except Exception as exc:
         log.exception("Autopost run failed; the next run retries.")
-        if cfg.get("mode") == "approval":
-            try:
-                retry = " هحاول أنشره تاني في الـ run الجاية." if (state.get("pending") or {}).get("decision") == "post" else ""
-                telegram.notify(f"Autopost failed: {exc}{retry}")
-            except Exception:
-                pass
+        pending = state.get("pending") or {}
+        retry = (" هحاول أنشره تاني في الـ run الجاية."
+                 if pending.get("decision") == "post" or (pending and cfg.get("mode") != "approval") else "")
+        _notify(f"Autopost failed: {exc}{retry}")
         return 1
