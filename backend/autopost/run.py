@@ -129,10 +129,19 @@ def _fallback_id(wanted: str) -> str:
         return path.stem
 
 
-def render(req: RenderRequest) -> tuple[Path, Path | None]:
+def render(req: RenderRequest, timeout_min: float = 45) -> tuple[Path, Path | None]:
+    """Render and log progress every 30 s, so a long render never looks stuck in the log."""
     job = jobs.create_job(req)
+    t0 = last = time.time()
     while job.state in ("queued", "running"):
         time.sleep(3)
+        now = time.time()
+        if now - last >= 30:
+            last = now
+            log.info("Rendering: %s %d%% %s (%.0fs)", job.stage, job.progress * 100, job.detail or "", now - t0)
+        if now - t0 > timeout_min * 60:
+            jobs.cancel_job(job.id)
+            raise RuntimeError(f"Render took over {timeout_min:.0f} minutes; canceled. The next run retries.")
     if job.state != "succeeded":
         raise RuntimeError(f"Render {job.state}: {job.error}")
     light = job.result.get("lightFilename")
@@ -177,7 +186,8 @@ def make_video(state: dict, cfg: dict) -> dict:
                         resolution=cfg["resolution"], quality=cfg["quality"], background=bg,
                         withLight=cfg["mode"] == "approval")
     t0 = time.time()
-    path, preview = render(req)
+    log.info("Rendering the video; this usually takes several minutes.")
+    path, preview = render(req, float(cfg.get("renderTimeoutMinutes", 45)))
     log.info("Rendered %s in %.0fs", path, time.time() - t0)
     meta = qsvc.get_surah(surah)
     names = {"surahAr": meta.get("arabicName", ""), "surahEn": meta.get("englishName", ""),
