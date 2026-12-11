@@ -1,0 +1,56 @@
+# Makes the next Quran video and sends it to Telegram for approval (or posts it in auto mode).
+# Runs every 4 hours on GitHub's servers; your PC can stay off. Settings: .github/autopost.json
+name: Quran auto-post
+
+on:
+  schedule:
+    - cron: "0 */4 * * *"   # UTC: 02:00, 06:00, 10:00, 14:00, 18:00, 22:00 Cairo time
+  workflow_dispatch: {}       # "Run workflow" button for a manual run
+
+permissions:
+  contents: read
+  actions: write              # to delete old state caches
+
+concurrency:
+  group: quran-autopost
+  cancel-in-progress: false
+
+jobs:
+  autopost:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      TZ: Africa/Cairo          # daily reciter switches at Cairo midnight
+      AUTOPOST_CONFIG: ${{ github.workspace }}/.github/autopost.json
+      TIKTOK_CLIENT_KEY: ${{ secrets.TIKTOK_CLIENT_KEY }}
+      TIKTOK_CLIENT_SECRET: ${{ secrets.TIKTOK_CLIENT_SECRET }}
+      TIKTOK_REFRESH_TOKEN: ${{ secrets.TIKTOK_REFRESH_TOKEN }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
+      PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+      STATE_KEY: ${{ secrets.AUTOPOST_STATE_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Install FFmpeg and Python packages
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          pip install -q -r backend/requirements.txt
+
+      # State (next ayat, pending video, TikTok token) lives in an Actions cache between runs.
+      # The token is encrypted with AUTOPOST_STATE_KEY because caches in a public repo are not secret.
+      - uses: ./.github/actions/state-restore
+
+      - name: Make and post the next video
+        working-directory: backend
+        run: python -m autopost run
+
+      - if: always()
+        uses: ./.github/actions/state-save

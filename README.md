@@ -169,3 +169,119 @@ text/audio come from.
 - **Render fails at audio stage** — the reciter file for an ayah could not be
   downloaded; check internet access. Already-cached ayahs keep working.
 - **Backend not reachable** — the backend window shows errors; it must stay open.
+
+## Auto-post to TikTok (every 4 hours)
+
+`backend/autopost/` makes a new video on a schedule and posts it to your TikTok
+with TikTok's official [Content Posting API](https://developers.tiktok.com/docs/en/content-posting-api-get-started).
+Each run:
+
+1. **Ayat** — takes the next ayat in order from where the last post stopped
+   (up to `maxSeconds` of recitation / `maxAyahs`, never across a surah end).
+   Progress is kept in `data/autopost_state.json`, so nothing repeats.
+2. **Reciter** — one reciter per day, rotating through `reciters`
+   (ids from `data/reciters.json`). All videos on one day use the same reciter.
+3. **Background** — one stock clip per ayah, chosen by the existing ayah visual
+   match from that ayah's translation wording (sea, sky, rain, mountains…).
+   Unseen or sacred subjects and people are never searched; background audio is
+   always dropped. Clips used recently are not reused. Needs Pexels and/or
+   Pixabay keys (see *Stock background keys*); without them it falls back to
+   `fallbackBackground`.
+4. **Approval or auto** — `"mode": "approval"` sends the video to your Telegram
+   with the surah, ayat and reciter plus **Post / Skip** buttons, and posts only
+   after you press Post. `"mode": "auto"` posts straight away. Either way the
+   TikTok caption names the surah, ayat and reciter (`caption` template).
+
+### Setup
+
+1. **TikTok developer app** — at [developers.tiktok.com](https://developers.tiktok.com/)
+   create an app, add **Login Kit** and **Content Posting API** (turn on
+   *Direct Post*), add the **Desktop** platform with redirect URI
+   `http://localhost:8765/callback/`, and request the scopes
+   `user.info.basic`, `video.publish`, `video.upload`.
+2. **Secrets** — `copy autopost.env.example.bat autopost.env.bat` and fill in
+   `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET`. For approval mode, create a bot
+   with [@BotFather](https://t.me/BotFather) for `TELEGRAM_BOT_TOKEN`, send the
+   bot one message, and put your chat id (from
+   `https://api.telegram.org/bot<TOKEN>/getUpdates`) in `TELEGRAM_CHAT_ID`.
+   `autopost.env.bat` is git-ignored.
+3. **Config** — `copy data\autopost.example.json data\autopost.json` and edit
+   (start surah/ayah, reciters, mode, privacy, caption).
+4. **Log in once** — `autopost.bat login` opens TikTok in the browser. The token
+   is saved to `data/tiktok_token.json` (git-ignored) and refreshed
+   automatically; log in again only if it has not run for ~180 days.
+5. **Try it** — `autopost.bat run --dry-run` renders the next video without
+   posting (check `output/`), then `autopost.bat run` for a real run.
+6. **Schedule on your PC (optional)** — `powershell -ExecutionPolicy Bypass -File schedule_autopost.ps1`
+   registers the `QuranAutoPost` task every 4 hours. The PC must be on and
+   signed in. Logs: `output/autopost.log`.
+
+### Run it on GitHub Actions (PC can stay off)
+
+`.github/workflows/autopost.yml` runs the same thing every 4 hours on GitHub's
+servers (cron is UTC: 02:00, 06:00, 10:00, 14:00, 18:00, 22:00 Cairo time).
+Settings live in `.github/autopost.json`; the reciter switches at Cairo midnight.
+
+In approval mode a run cannot sit and wait, so it works in steps: each run
+first checks Telegram for your answer on the previous video (**Post** → it is
+published now; **Skip** → dropped), then makes the next video and sends it to
+you. So a video you approve goes out at the next run, up to 4 hours later.
+Use **Actions → Quran auto-post → Run workflow** to run it sooner.
+
+1. Create the TikTok app (step 1 of *Setup*). Nothing needs to be installed on your PC.
+2. In the repo: **Settings → Secrets and variables → Actions → New repository
+   secret**, add:
+
+   | Secret | Value |
+   |---|---|
+   | `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET` | from your TikTok app |
+   | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | your bot and chat id |
+   | `PEXELS_API_KEY` and/or `PIXABAY_API_KEY` | stock background keys |
+   | `AUTOPOST_STATE_KEY` | any long random password (encrypts the saved TikTok token) |
+   | `TIKTOK_REFRESH_TOKEN` | optional: only if you logged in on your PC with `autopost.bat login` + `autopost.bat token` |
+
+3. Merge to the default branch. Scheduled runs and the **Run workflow** button
+   only work for workflows on the default branch.
+4. **Log in to TikTok from GitHub** — Actions → **TikTok login** → Run workflow:
+   - Leave the box empty and run. Open the run's log, open the TikTok link it
+     prints, and approve. The browser then shows a "can't reach localhost" page;
+     that is expected. Copy that page's whole address.
+   - Run **TikTok login** again and paste the address in the box. The token is
+     saved encrypted for the auto-post runs. The code works once and only for a
+     few minutes, so do this step right away.
+5. Actions → **Quran auto-post** → Run workflow to test. The first video arrives
+   on Telegram.
+
+Between runs, the next-ayat position, the pending video and the TikTok token
+are kept in an Actions cache (the token encrypted with `AUTOPOST_STATE_KEY`).
+TikTok rotates the refresh token on every use, so if that cache is ever lost
+(or nothing runs for 7 days), run the **TikTok login** workflow again.
+
+Cost and limits: this repo is public, so standard GitHub-hosted runners are
+free with no monthly minute cap. A run should take roughly 5–10 minutes
+(installing FFmpeg and packages, downloading recitation and footage, encoding a
+60-second 1080×1920 video); the job is capped at 60 minutes. On a private repo
+that would be about 900–1,800 of the 2,000 free minutes a month, so use
+`"quality": "high"` there. GitHub turns off scheduled workflows in a public repo
+after 60 days without any commits; it emails you first, and one click on
+**Enable workflow** turns it back on. Workflow logs in a public repo are public;
+secrets are masked in them.
+
+### TikTok limits to know
+
+- Until TikTok **audits** your app, API posts are private only: the account
+  must be set to private and posts use `SELF_ONLY`. To post publicly, submit
+  the app for audit in the developer portal, then set `"privacy":
+  "PUBLIC_TO_EVERYONE"`. TikTok's guidelines say audited apps should serve
+  creators posting their own content, and they review the posting flow.
+- About 15 Direct Posts per account per 24 hours (6 per day here is fine).
+- Alternative without Direct Post: `"tiktok": {"mode": "inbox"}` sends each
+  video to your TikTok inbox as a draft that you finish in the app
+  (scope `video.upload`, at most 5 pending drafts per 24 hours).
+
+### Background license
+
+Pexels ([license](https://www.pexels.com/license/)) and Pixabay
+([license](https://pixabay.com/service/license-summary/)) footage is free to use,
+including commercially, with no attribution required (credit is appreciated;
+add `{credits}` to `caption` to name the sources).

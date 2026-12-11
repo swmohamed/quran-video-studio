@@ -1,0 +1,21 @@
+name: Restore autopost state
+description: Restores the next-ayat position, pending video and encrypted TikTok token from the Actions cache.
+runs:
+  using: composite
+  steps:
+    - uses: actions/cache/restore@v4
+      with:
+        path: autopost-state
+        key: autopost-state-${{ github.run_id }}
+        restore-keys: autopost-state-
+    - shell: bash
+      run: |
+        test -n "$STATE_KEY" || { echo "Set the AUTOPOST_STATE_KEY secret"; exit 1; }
+        mkdir -p autopost-state data output
+        [ -f autopost-state/autopost_state.json ] && cp autopost-state/autopost_state.json data/
+        [ -d autopost-state/output ] && cp -r autopost-state/output/. output/
+        if [ -f autopost-state/tiktok_token.enc ]; then
+          openssl enc -d -aes-256-cbc -pbkdf2 -pass env:STATE_KEY \
+            -in autopost-state/tiktok_token.enc -out data/tiktok_token.json
+        fi
+        true
