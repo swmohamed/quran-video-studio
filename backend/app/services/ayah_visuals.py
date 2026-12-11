@@ -8,6 +8,8 @@ support them — they are not a default fallback.
 """
 from __future__ import annotations
 
+import contextlib
+import contextvars
 import re
 import threading
 from collections import deque
@@ -379,6 +381,42 @@ _FIRE_SKIP = re.compile(r"untouched by fire|kindle fire|against the fire")
 _HELL_FIRE = re.compile(r"\b(hell|hellfire|jahannam|blazing fire|fire of hell)\b")
 
 _HISTORY_LOCK = threading.Lock()
+
+# Strict size mode (used by autopost): only clips that already match the
+# target orientation and are at least this big. A wide clip cropped to 9:16
+# gets enlarged about 1.8x and looks soft after TikTok's re-encode.
+_STRICT_MIN: contextvars.ContextVar[tuple[int, int] | None] = contextvars.ContextVar(
+    "strict_min_size", default=None)
+
+
+@contextlib.contextmanager
+def strict_size(min_width: int, min_height: int):
+    """Within this block, pick only clips in the target orientation that are at
+    least min_width x min_height. If a slot finds none, it falls back to the
+    usual ranking so every ayah still gets footage."""
+    token = _STRICT_MIN.set((int(min_width), int(min_height)))
+    try:
+        yield
+    finally:
+        _STRICT_MIN.reset(token)
+
+
+def _fits_strict(item: dict[str, Any], orientation: str | None, min_size: tuple[int, int]) -> bool:
+    try:
+        w, h = int(item.get("width") or 0), int(item.get("height") or 0)
+    except (TypeError, ValueError):
+        return False
+    if not w or not h:
+        return False
+    target = orientation if orientation in ("portrait", "landscape", "square") else None
+    if target and stocksvc.classify_orientation(w, h) != target:
+        return False
+    mw, mh = min_size
+    if target == "landscape":
+        mw, mh = max(mw, mh), min(mw, mh)
+    elif target == "portrait":
+        mw, mh = min(mw, mh), max(mw, mh)
+    return w >= mw and h >= mh
 _RECENT_QUERIES: deque[str] = deque(maxlen=12)
 _RECENT_CATEGORIES: deque[str] = deque(maxlen=9)
 _RECENT_FAMILIES: deque[str] = deque(maxlen=9)
@@ -1025,6 +1063,13 @@ def _search_concept(
             if _is_skyish_item(item, concept):
                 continue
             found.append(item)
+    strict = _STRICT_MIN.get()
+    if strict and found:
+        # Strict mode: no wide clip cropped to 9:16, no small clip enlarged.
+        # Nothing that fits -> None, so the caller tries other queries first.
+        found = [it for it in found if _fits_strict(it, orientation, strict)]
+        if not found:
+            return None
     if found:
         ranked = rank_visual_hits(found, concept, picked_blobs, orientation, audio_duration, avoid)
         picked = _pick_ranked(ranked, audio_duration)
@@ -1066,6 +1111,14 @@ def _fill_concept(
         hit = _search_concept(fb, orientation, audio_duration, exclude, picked_blobs)
         if hit:
             return hit
+    if _STRICT_MIN.get():
+        # No clip of the right shape and size anywhere: rather than leave this
+        # ayah without footage, take the best clip the usual ranking finds.
+        token = _STRICT_MIN.set(None)
+        try:
+            return _search_concept(concept, orientation, audio_duration, exclude, picked_blobs)
+        finally:
+            _STRICT_MIN.reset(token)
     return None
 
 

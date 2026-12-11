@@ -200,7 +200,12 @@ Each run:
    Unseen or sacred subjects and people are never searched; background audio is
    always dropped. Clips used recently are not reused. Needs Pexels and/or
    Pixabay keys (see *Stock background keys*); without them it falls back to
-   `fallbackBackground`.
+   `fallbackBackground`. Only clips that are already vertical and at least
+   `minClipSize` (default 1080×1920) are used, so no wide clip is cropped and
+   enlarged; an ayah with no such clip takes the best other clip. `style.blur`
+   (default 2) softens the footage a little: fine detail like grass is what
+   TikTok's compression smears most, and the verse text stays sharp. Set
+   `"minClipSize": []` or `"blur": 0` to turn either off.
 4. **Approval or auto** — `"mode": "approval"` sends the video to your Telegram
    with the surah, ayat and reciter plus **Post / Skip** buttons, and posts only
    after you press Post. `"mode": "auto"` (the setting in `.github/autopost.json`)
