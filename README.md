@@ -235,11 +235,13 @@ each time has a summer and a winter trigger and a small `slot` job lets only
 the right one run (GitHub often starts scheduled runs a few minutes late).
 Settings live in `.github/autopost.json`; the reciter switches at Cairo midnight.
 
-In approval mode a run cannot sit and wait, so it works in steps: each run
-first checks Telegram for your answer on the previous video (**Post** → it is
-published now; **Skip** → dropped), then makes the next video and sends it to
-you. So a video you approve goes out at the next run (the longest gap is
-06:00 → 19:00).
+In approval mode, after a run sends a video to Telegram it keeps listening for
+`approvalWaitMinutes` (20 in `.github/autopost.json`). Press **Post** or
+**Skip** in that time and it acts at once: the buttons go away and the bot
+replies. A later press is picked up by the next run, which first checks
+Telegram for your answer on the previous video (**Post** → it is published
+now; **Skip** → dropped), then makes the next video and sends it to you (the
+longest gap is 06:00 → 19:00).
 Use **Actions → Quran auto-post → Run workflow** to run it sooner. If the
 Telegram message of a waiting video was deleted, tick **Skip the video waiting
 for your Telegram answer** in that form: the run drops it and makes a new one.

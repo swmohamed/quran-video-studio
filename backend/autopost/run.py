@@ -204,8 +204,15 @@ def _approve(job: dict, state: dict, cfg: dict) -> str | None:
         telegram.send_for_approval(ROOT / (job.get("preview") or job["file"]), text, key)
         job["sentToTelegram"] = True
         _save_state(state)
-    decision = telegram.wait_decision(key, state, int(cfg["approvalWaitMinutes"]) * 60)
+    wait = int(cfg["approvalWaitMinutes"])
+    if wait:
+        log.info("Waiting up to %s min for Post / Skip on Telegram.", wait)
+    decision = telegram.wait_decision(key, state, wait * 60)
     _save_state(state)
+    if decision == "post":
+        telegram.notify(f"✅ وصلني Post: بنشر سورة {job['surahAr']} {job['fromAyah']}-{job['toAyah']} على TikTok دلوقتي.")
+    elif decision == "skip":
+        telegram.notify(f"⏭ اتخطيت سورة {job['surahAr']} {job['fromAyah']}-{job['toAyah']}.")
     return decision
 
 
