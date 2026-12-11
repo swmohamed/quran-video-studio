@@ -287,7 +287,7 @@ def handle(job: dict, state: dict, cfg: dict) -> str:
     return "done"
 
 
-def main(dry_run: bool = False) -> int:
+def main(dry_run: bool = False, skip_pending: bool = False) -> int:
     OUTPUT_DIR.mkdir(exist_ok=True)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s",
                         handlers=[logging.StreamHandler(),
@@ -301,6 +301,11 @@ def main(dry_run: bool = False) -> int:
         if job and not (ROOT / job["file"]).exists():
             log.warning("Pending video file is gone; making it again.")
             state["pending"] = job = None
+        if job and skip_pending:  # e.g. its Telegram message was deleted, so it can't be answered
+            log.info("Dropping the waiting video %s %s-%s as asked; making a new one.",
+                     job["surahEn"], job["fromAyah"], job["toAyah"])
+            _finish(state, job, {"status": "SKIPPED"}, cfg)
+            job = None
         if dry_run:
             job = job or make_video(state, cfg)
             log.info("Dry run: not posting. Caption:\n%s", job["caption"])

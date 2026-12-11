@@ -10,7 +10,12 @@ on:
     # through. To change the times, edit both these lines and SLOTS below.
     - cron: "7 3,16,19 * * *"   # summer: 06:07, 19:07, 22:07 Cairo
     - cron: "7 4,17,20 * * *"   # winter: 06:07, 19:07, 22:07 Cairo
-  workflow_dispatch: {}         # "Run workflow" button for a manual run (always runs)
+  workflow_dispatch:            # "Run workflow" button for a manual run (always runs)
+    inputs:
+      skip_pending:
+        description: "Skip the video waiting for your Telegram answer (e.g. you deleted its message) and make a new one"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -83,7 +88,10 @@ jobs:
 
       - name: Make and post the next video
         working-directory: backend
-        run: python -m autopost run
+        env:
+          SKIP_PENDING: ${{ inputs.skip_pending }}
+        run: |
+          if [ "$SKIP_PENDING" = "true" ]; then python -m autopost run --skip-pending; else python -m autopost run; fi
 
       - if: always()
         uses: ./.github/actions/state-save

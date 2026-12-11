@@ -239,7 +239,9 @@ first checks Telegram for your answer on the previous video (**Post** → it is
 published now; **Skip** → dropped), then makes the next video and sends it to
 you. So a video you approve goes out at the next run (the longest gap is
 06:00 → 19:00).
-Use **Actions → Quran auto-post → Run workflow** to run it sooner.
+Use **Actions → Quran auto-post → Run workflow** to run it sooner. If the
+Telegram message of a waiting video was deleted, tick **Skip the video waiting
+for your Telegram answer** in that form: the run drops it and makes a new one.
 
 1. Create the TikTok app (step 1 of *Setup*). Nothing needs to be installed on your PC.
 2. In the repo: **Settings → Secrets and variables → Actions → New repository
