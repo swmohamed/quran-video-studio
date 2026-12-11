@@ -1,6 +1,6 @@
 {
   "mode": "approval",
-  "approvalWaitMinutes": 0,
+  "approvalWaitMinutes": 20,
   "deleteAfterPost": true,
   "style": {"textBox": false, "outline": true, "darkOverlay": 18, "brightness": 95, "arabicFont": "notonaskh", "arabicSize": 76, "translationFont": "inter", "translationSize": 38, "translationLineHeight": 1.45, "translationColor": "#ffffff"},
   "reciters": ["alafasy", "abdulbasit", "husary", "minshawi", "muaiqly", "dosari", "ayyub", "qatami", "shuraim", "jaber", "banna"],

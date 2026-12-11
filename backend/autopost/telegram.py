@@ -50,9 +50,23 @@ def notify(text: str) -> None:
     _call("sendMessage", data={"chat_id": chat, "text": text[:4096]})
 
 
+TOAST = {"post": "✅ تمام، هنشره على TikTok دلوقتي", "skip": "⏭ تم التخطي"}
+
+
+def _quiet(method: str, **data) -> None:
+    """Best-effort call. Telegram refuses to answer a press after a while
+    ("query is too old"); that must never stop the run, or the press is read
+    again and fails again on every run."""
+    try:
+        _call(method, data=data)
+    except Exception:
+        pass
+
+
 def wait_decision(key: str, state: dict, timeout_s: int) -> str | None:
     """Polls for 'post' or 'skip' on this key (timeout_s=0: one quick check). None = no answer yet.
-    state['tgOffset'] is kept so old presses are not read twice."""
+    state['tgOffset'] is kept so old presses are not read twice.
+    A press is answered at once (a toast) and its buttons are removed, so you can see it landed."""
     _, chat = _cfg()
     end = time.time() + timeout_s
     while True:
@@ -62,12 +76,18 @@ def wait_decision(key: str, state: dict, timeout_s: int) -> str | None:
         for u in updates:
             state["tgOffset"] = u["update_id"] + 1
             cq = u.get("callback_query") or {}
-            if str((cq.get("message") or {}).get("chat", {}).get("id")) != str(chat):
+            msg = cq.get("message") or {}
+            if str(msg.get("chat", {}).get("id")) != str(chat):
                 continue
             action, _, k = (cq.get("data") or "").partition(":")
             if k == key and action in ("post", "skip"):
-                _call("answerCallbackQuery", data={"callback_query_id": cq["id"],
-                                                   "text": "Posting…" if action == "post" else "Skipped"})
+                _quiet("answerCallbackQuery", callback_query_id=cq.get("id", ""), text=TOAST[action])
+                if msg.get("message_id"):
+                    _quiet("editMessageReplyMarkup", chat_id=chat, message_id=msg["message_id"],
+                           reply_markup=json.dumps({"inline_keyboard": []}))
                 return action
+            # A press on an older video that is already done or dropped.
+            _quiet("answerCallbackQuery", callback_query_id=cq.get("id", ""),
+                   text="الفيديو ده خلص أو اتشال")
         if time.time() >= end and not updates:
             return None
