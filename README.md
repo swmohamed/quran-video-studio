@@ -234,11 +234,16 @@ Use **Actions → Quran auto-post → Run workflow** to run it sooner.
 
    | Secret | Value |
    |---|---|
-   | `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET` | from your TikTok app |
+   | `TIKTOK_CLIENT_SECRET` | from your TikTok app |
    | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | your bot and chat id |
    | `PEXELS_API_KEY` and/or `PIXABAY_API_KEY` | stock background keys |
    | `AUTOPOST_STATE_KEY` | any long random password (encrypts the saved TikTok token) |
    | `TIKTOK_REFRESH_TOKEN` | optional: only if you logged in on your PC with `autopost.bat login` + `autopost.bat token` |
+
+   Then open the **Variables** tab next to Secrets and add `TIKTOK_CLIENT_KEY`
+   (your app's client key) there. It must not be a secret: GitHub hides secret
+   values in logs, which would turn the login link into `client_key=***`. The
+   client key is public anyway; it is part of every TikTok login link.
 
 3. Merge to the default branch. Scheduled runs and the **Run workflow** button
    only work for workflows on the default branch.

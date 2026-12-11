@@ -20,6 +20,8 @@ def cli() -> int:
         return 0
     if args[0] == "login-url":
         print("Open this link, approve, then copy the address of the page it lands on:\n" + tiktok.login_url())
+        print("\nIf the link shows client_key=*** GitHub hid it because TIKTOK_CLIENT_KEY is a secret: delete that\n"
+              "secret and add TIKTOK_CLIENT_KEY under the Variables tab instead (the client key is not secret).")
         return 0
     if args[0] == "login-code" and len(args) > 1:
         tok = tiktok.login_with_code(args[1])
