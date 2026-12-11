@@ -1,6 +1,8 @@
-"""python -m autopost [run|login|status|stats|token|login-url|login-code CODE] [--dry-run] [--skip-pending]   (run from backend/)
+"""python -m autopost [run|login|status|stats|token|login-url|login-code CODE] [--dry-run] [--skip-pending] [--post-pending]   (run from backend/)
 
 --skip-pending: drop the video waiting for a Telegram answer (say its message was deleted) and make a new one.
+
+--post-pending: post the video waiting for a Telegram answer now, as if you pressed Post.
 
 login-url / login-code: two-step login for GitHub Actions (no local install), see README.
 
@@ -41,7 +43,8 @@ def cli() -> int:
         from autopost.stats import main as stats_main
         return stats_main()
     if args[0] == "run":
-        return run_main(dry_run="--dry-run" in args, skip_pending="--skip-pending" in args)
+        return run_main(dry_run="--dry-run" in args, skip_pending="--skip-pending" in args,
+                        post_pending="--post-pending" in args)
     print(__doc__)
     return 2
 

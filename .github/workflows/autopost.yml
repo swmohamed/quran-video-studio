@@ -16,6 +16,10 @@ on:
         description: "Skip the video waiting for your Telegram answer (e.g. you deleted its message) and make a new one"
         type: boolean
         default: false
+      post_pending:
+        description: "Post the video waiting for your Telegram answer now (e.g. you pressed Post and it failed)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -63,6 +67,8 @@ jobs:
       TIKTOK_CLIENT_KEY: ${{ vars.TIKTOK_CLIENT_KEY || secrets.TIKTOK_CLIENT_KEY }}
       TIKTOK_CLIENT_SECRET: ${{ secrets.TIKTOK_CLIENT_SECRET }}
       TIKTOK_REFRESH_TOKEN: ${{ secrets.TIKTOK_REFRESH_TOKEN }}
+      ZERNIO_API_KEY: ${{ secrets.ZERNIO_API_KEY }}
+      ZERNIO_TIKTOK_ACCOUNT_ID: ${{ vars.ZERNIO_TIKTOK_ACCOUNT_ID }}   # optional; found automatically
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
       TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
       PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
@@ -90,8 +96,12 @@ jobs:
         working-directory: backend
         env:
           SKIP_PENDING: ${{ inputs.skip_pending }}
+          POST_PENDING: ${{ inputs.post_pending }}
         run: |
-          if [ "$SKIP_PENDING" = "true" ]; then python -m autopost run --skip-pending; else python -m autopost run; fi
+          args=""
+          if [ "$SKIP_PENDING" = "true" ]; then args="$args --skip-pending"; fi
+          if [ "$POST_PENDING" = "true" ]; then args="$args --post-pending"; fi
+          python -m autopost run $args
 
       - if: always()
         uses: ./.github/actions/state-save

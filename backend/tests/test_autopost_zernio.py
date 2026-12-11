@@ -1,0 +1,101 @@
+"""Zernio posting, and a Post press that is kept with the video so a failed post retries."""
+import json
+
+import pytest
+
+from autopost import run, zernio
+
+
+class Resp:
+    def __init__(self, code, body=None):
+        self.status_code, self._body = code, body
+        self.content = b"x" if body is not None else b""
+        self.text = json.dumps(body)
+
+    def json(self):
+        return self._body
+
+
+@pytest.fixture
+def api(monkeypatch, tmp_path):
+    monkeypatch.setenv("ZERNIO_API_KEY", "k")
+    monkeypatch.delenv("ZERNIO_TIKTOK_ACCOUNT_ID", raising=False)
+    sent: list = []
+    replies = {"post": Resp(201, {"post": {"_id": "p1", "status": "published", "platforms": [
+        {"platform": "tiktok", "status": "published", "platformPostUrl": "https://tt/v/1"}]}})}
+
+    def request(method, url, json=None, params=None, headers=None, timeout=None):
+        sent.append((method, url.rsplit("/v1", 1)[1], json, params, headers))
+        if url.endswith("/accounts"):
+            return Resp(200, {"accounts": [{"_id": "acc1", "platform": "tiktok", "username": "SwMohamed",
+                                            "isActive": True}]})
+        if url.endswith("/media/presign"):
+            return Resp(200, {"uploadUrl": "https://store/put", "publicUrl": "https://media/v.mp4"})
+        return replies["post"]
+
+    def put(url, data=None, headers=None, timeout=None):
+        sent.append(("PUT", url, None, None, headers))
+        return Resp(200)
+
+    monkeypatch.setattr(zernio.requests, "request", request)
+    monkeypatch.setattr(zernio.requests, "put", put)
+    video = tmp_path / "v.mp4"
+    video.write_bytes(b"0" * 10)
+    return sent, replies, video
+
+
+def test_posts_publicly_to_connected_account(api):
+    sent, _, video = api
+    res = zernio.post_video(video, "سورة الفرقان", {"privacy": "PUBLIC_TO_EVERYONE"})
+    assert res == {"publishId": "p1", "status": "published", "url": "https://tt/v/1"}
+    put = [s for s in sent if s[0] == "PUT"][0]
+    assert "Authorization" not in put[4]  # storage upload never gets the API key
+    body = [s for s in sent if s[1] == "/posts"][0][2]
+    assert body["platforms"] == [{"platform": "tiktok", "accountId": "acc1"}]
+    assert body["mediaItems"] == [{"type": "video", "url": "https://media/v.mp4"}]
+    assert body["tiktokSettings"]["privacy_level"] == "PUBLIC_TO_EVERYONE"
+    assert body["tiktokSettings"]["content_preview_confirmed"] is True
+    assert body["publishNow"] is True
+
+
+def test_failed_platform_raises(api):
+    _, replies, video = api
+    replies["post"] = Resp(207, {"post": {"status": "failed"},
+                                 "platformResults": [{"platform": "tiktok", "error": "privacy not allowed"}]})
+    with pytest.raises(zernio.ZernioError, match="privacy not allowed"):
+        zernio.post_video(video, "c", {})
+
+
+def test_duplicate_counts_as_posted(api):
+    _, replies, video = api
+    replies["post"] = Resp(409, {"error": "duplicate_content", "existingPostId": "p0"})
+    assert zernio.post_video(video, "c", {})["publishId"] == "p0"
+
+
+def _job():
+    return {"file": "x.mp4", "caption": "c", "surah": 25, "fromAyah": 73, "toAyah": 75, "reciter": "r",
+            "surahAr": "الفرقان", "surahEn": "Al-Furqan", "next": {"surah": 1, "ayah": 1}}
+
+
+@pytest.fixture
+def flow(monkeypatch, tmp_path):
+    monkeypatch.setattr(run, "STATE_FILE", tmp_path / "state.json")
+    monkeypatch.setattr(run.telegram, "notify", lambda *a, **k: None)
+    cfg = {**run.DEFAULTS, "mode": "approval", "deleteAfterPost": False}
+    return cfg
+
+
+def test_post_press_is_kept_when_posting_fails(monkeypatch, flow):
+    job = _job()
+    state = {"pending": job, "history": []}
+    monkeypatch.setattr(run, "_approve", lambda *a: "post")
+    monkeypatch.setattr(run, "_post", lambda *a: (_ for _ in ()).throw(zernio.ZernioError("down")))
+    with pytest.raises(zernio.ZernioError):
+        run.handle(job, state, flow)
+    assert state["pending"]["decision"] == "post"
+
+    # next run: no new press needed
+    monkeypatch.setattr(run, "_approve", lambda *a: pytest.fail("asked again"))
+    monkeypatch.setattr(run, "_post", lambda *a: {"publishId": "p1", "status": "published", "url": ""})
+    assert run.handle(job, state, flow) == "done"
+    assert state["pending"] is None and state["history"][-1]["publishId"] == "p1"

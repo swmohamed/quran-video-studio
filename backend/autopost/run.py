@@ -17,7 +17,7 @@ from app.models.schemas import BackgroundClip, BackgroundSettings, RenderRequest
 from app.renderer import jobs
 from app.services import ayah_visuals, quran as qsvc, reciters as recsvc, stock as stocksvc
 from app.api.routes import preview_duration
-from autopost import passages as passlib, telegram, tiktok
+from autopost import passages as passlib, telegram, tiktok, zernio
 
 CONFIG_FILE = Path(os.environ.get("AUTOPOST_CONFIG") or DATA_DIR / "autopost.json")
 STATE_FILE = DATA_DIR / "autopost_state.json"
@@ -46,6 +46,11 @@ DEFAULTS: dict = {
               "arabicFont": "notonaskh", "arabicSize": 76,
               "translationFont": "inter", "translationSize": 38, "translationLineHeight": 1.45,
               "translationColor": "#ffffff"},
+    # zernio = publish through zernio.com (public posts work before TikTok audits our app);
+    # tiktok = TikTok's own Content Posting API with our app (private only until audited).
+    "poster": "zernio",
+    "zernio": {"privacy": "PUBLIC_TO_EVERYONE", "allowComment": True, "allowDuet": False,
+               "allowStitch": False, "username": ""},
     "tiktok": {"mode": "direct", "privacy": "SELF_ONLY", "disableComment": False,
                "disableDuet": True, "disableStitch": True},
 }
@@ -271,9 +276,24 @@ def make_video(state: dict, cfg: dict) -> dict:
     return job
 
 
+def _post(job: dict, cfg: dict) -> dict:
+    """Publish one video; returns the history entry. Raises if it did not go out."""
+    path = ROOT / job["file"]
+    if cfg.get("poster", "zernio") == "zernio":
+        res = zernio.post_video(path, job["caption"], cfg["zernio"])
+        log.info("Zernio post %s: %s %s", res["publishId"], res["status"], res["url"])
+        return {"publishId": res["publishId"], "status": res["status"], "url": res["url"], "via": "zernio"}
+    res = tiktok.post_video(path, job["caption"], cfg["tiktok"])
+    status = tiktok.wait_status(res["publish_id"])
+    log.info("TikTok %s: %s", res["publish_id"], status.get("status"))
+    if status.get("status") == "FAILED":
+        raise RuntimeError(f"TikTok processing failed: {status.get('fail_reason')}")
+    return {"publishId": res["publish_id"], "status": status.get("status"), "via": "tiktok"}
+
+
 def handle(job: dict, state: dict, cfg: dict) -> str:
     """Approve (if needed) and post one video. Returns 'waiting' or 'done'."""
-    if cfg["mode"] == "approval":
+    if cfg["mode"] == "approval" and job.get("decision") != "post":
         decision = _approve(job, state, cfg)
         if decision is None:
             log.info("No answer yet on %s %s-%s; still waiting.", job["surahEn"], job["fromAyah"], job["toAyah"])
@@ -282,19 +302,21 @@ def handle(job: dict, state: dict, cfg: dict) -> str:
             log.info("Skipped by you; moving on to the next ayat.")
             _finish(state, job, {"status": "SKIPPED"}, cfg)
             return "done"
-    res = tiktok.post_video(ROOT / job["file"], job["caption"], cfg["tiktok"])
-    status = tiktok.wait_status(res["publish_id"])
-    log.info("TikTok %s: %s", res["publish_id"], status.get("status"))
-    if status.get("status") == "FAILED":
-        raise RuntimeError(f"TikTok processing failed: {status.get('fail_reason')}")
-    _finish(state, job, {"publishId": res["publish_id"], "status": status.get("status")}, cfg)
+        # Keep the press with the video: its buttons are gone now, so if posting fails
+        # the next run posts it again without waiting for a press that can't come.
+        job["decision"] = "post"
+        _save_state(state)
+    elif job.get("decision") == "post":
+        log.info("Posting %s %s-%s again (you pressed Post earlier).", job["surahEn"], job["fromAyah"], job["toAyah"])
+    entry = _post(job, cfg)
+    _finish(state, job, entry, cfg)
     if cfg["mode"] == "approval":
-        telegram.notify(f"تم الإرسال لـ TikTok: {status.get('status')} "
-                        f"(سورة {job['surahAr']} {job['fromAyah']}-{job['toAyah']})")
+        link = f"\n{entry['url']}" if entry.get("url") else ""
+        telegram.notify(f"✅ اتنشر على TikTok: سورة {job['surahAr']} {job['fromAyah']}-{job['toAyah']}{link}")
     return "done"
 
 
-def main(dry_run: bool = False, skip_pending: bool = False) -> int:
+def main(dry_run: bool = False, skip_pending: bool = False, post_pending: bool = False) -> int:
     OUTPUT_DIR.mkdir(exist_ok=True)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s",
                         handlers=[logging.StreamHandler(),
@@ -302,6 +324,7 @@ def main(dry_run: bool = False, skip_pending: bool = False) -> int:
     cfg = _load(CONFIG_FILE, DEFAULTS)
     cfg["tiktok"] = {**DEFAULTS["tiktok"], **cfg.get("tiktok", {})}
     cfg["style"] = {**DEFAULTS["style"], **cfg.get("style", {})}
+    cfg["zernio"] = {**DEFAULTS["zernio"], **cfg.get("zernio", {})}
     state = _load(STATE_FILE, {"cursor": cfg["start"], "pending": None, "history": [], "usedBackgrounds": []})
     try:
         job = state.get("pending")
@@ -313,6 +336,10 @@ def main(dry_run: bool = False, skip_pending: bool = False) -> int:
                      job["surahEn"], job["fromAyah"], job["toAyah"])
             _finish(state, job, {"status": "SKIPPED"}, cfg)
             job = None
+        if job and post_pending and not skip_pending:  # e.g. you pressed Post and it failed
+            log.info("Posting the waiting video %s %s-%s as asked.", job["surahEn"], job["fromAyah"], job["toAyah"])
+            job["decision"] = "post"
+            _save_state(state)
         if dry_run:
             job = job or make_video(state, cfg)
             log.info("Dry run: not posting. Caption:\n%s", job["caption"])
@@ -326,7 +353,8 @@ def main(dry_run: bool = False, skip_pending: bool = False) -> int:
         log.exception("Autopost run failed; the next run retries.")
         if cfg.get("mode") == "approval":
             try:
-                telegram.notify(f"Autopost failed: {exc}")
+                retry = " هحاول أنشره تاني في الـ run الجاية." if (state.get("pending") or {}).get("decision") == "post" else ""
+                telegram.notify(f"Autopost failed: {exc}{retry}")
             except Exception:
                 pass
         return 1
