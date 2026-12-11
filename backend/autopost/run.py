@@ -5,6 +5,7 @@ Config: data/autopost.json (copy data/autopost.example.json). State: data/autopo
 """
 from __future__ import annotations
 
+import contextlib
 import datetime as dt
 import json
 import logging
@@ -34,6 +35,9 @@ DEFAULTS: dict = {
     "maxSeconds": 60, "maxAyahs": 10,
     "translation": "en-sahih", "platform": "tiktok", "resolution": "fhd", "quality": "social",
     "useAiVisuals": False, "fallbackBackground": "night-sky",
+    # Only use stock clips already in the video's shape and at least this big
+    # (no wide clip cropped and enlarged). [] = any clip, as before.
+    "minClipSize": [1080, 1920],
     "caption": "سورة {surahAr} ({surahEn}) - الآيات {fromAyah}-{toAyah}\nبصوت القارئ {reciterAr}\n#quran #القرآن_الكريم #قرآن #تلاوة",
     "mode": "approval",          # approval = Telegram Post/Skip first; auto = post straight away
     "approvalWaitMinutes": 200,  # how long one run waits for your answer (0 = just check; next run keeps waiting)
@@ -42,7 +46,10 @@ DEFAULTS: dict = {
     # outline keeps it readable. darkOverlay/brightness lightly tone the footage.
     # Noto Naskh places the harakat correctly; the bundled Amiri 1.002 shifts them
     # onto the wrong letters. Inter keeps the English clean on a phone.
-    "style": {"textBox": False, "outline": True, "darkOverlay": 18, "brightness": 95,
+    # blur: a light Gaussian blur on the footage (px). Fine detail like grass or
+    # reeds is what TikTok's re-encode smears most; a soft background survives it
+    # and the verses stay sharp. 0 = off.
+    "style": {"textBox": False, "outline": True, "darkOverlay": 18, "brightness": 95, "blur": 2,
               "arabicFont": "notonaskh", "arabicSize": 76,
               "translationFont": "inter", "translationSize": 38, "translationLineHeight": 1.45,
               "translationColor": "#ffffff"},
@@ -128,10 +135,14 @@ def build_background(surah: int, a0: int, a1: int, durs: list[tuple[int, float]]
     total = sum(d for _, d in durs)
     orient = PLATFORM_PRESETS[cfg["platform"]]["orientation"]
     clips, keys, credits = [], [], []
+    min_size = cfg.get("minClipSize") or []
+    strict = (ayah_visuals.strict_size(int(min_size[0]), int(min_size[1]))
+              if len(min_size) == 2 else contextlib.nullcontext())
     try:
-        res = ayah_visuals.suggest_visuals(
-            surah, a0, a1, cfg["translation"], orient, total, used,
-            [{"ayah": a, "duration": d} for a, d in durs], None, bool(cfg["useAiVisuals"]))
+        with strict:
+            res = ayah_visuals.suggest_visuals(
+                surah, a0, a1, cfg["translation"], orient, total, used,
+                [{"ayah": a, "duration": d} for a, d in durs], None, bool(cfg["useAiVisuals"]))
         dmap = dict(durs)
         for slot in res["slots"]:
             item = slot.get("item")
@@ -143,13 +154,16 @@ def build_background(surah: int, a0: int, a1: int, durs: list[tuple[int, float]]
             clips.append(BackgroundClip(id=f"a{slot['ayah']}", sourceId=entry["id"], trimStart=0,
                                         trimEnd=round(min(src, need), 2) if src else 0))
             keys.append(f"{item['provider']}:{item['id']}")
+            log.info("Clip for ayah %s: %s:%s %sx%s", slot["ayah"], item["provider"], item["id"],
+                     item.get("width"), item.get("height"))
             credits.append(f"{item['provider'].capitalize()} / {item.get('author') or 'unknown'}")
         log.info("Visual themes: %s", ", ".join(f"{s['ayah']}:{s['theme']}" for s in res["slots"]))
     except Exception as exc:  # no stock keys / network: fall back, never skip the post
         log.warning("Visual match failed (%s); using fallback background.", exc)
     st = cfg["style"]
     bg = BackgroundSettings(id=_fallback_id(cfg["fallbackBackground"]), clips=clips, crossfade=True,
-                            darkOverlay=int(st["darkOverlay"]), brightness=int(st["brightness"]))
+                            darkOverlay=int(st["darkOverlay"]), brightness=int(st["brightness"]),
+                            blur=int(st.get("blur", 0)))
     return bg, keys, credits
 
 
