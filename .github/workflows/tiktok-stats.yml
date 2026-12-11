@@ -1,0 +1,62 @@
+# Once a day: saves your TikTok followers and each video's views to data/stats.json
+# (the daily brief reads that file). It only reads from TikTok and never touches the videos.
+# Needs the scopes user.info.stats and video.list on the TikTok login (run "TikTok login" again after adding them).
+# Run it from main only: like the other workflows it shares the saved TikTok token, and a run
+# from another branch would drop main's saved state.
+name: TikTok stats
+
+on:
+  schedule:
+    - cron: "0 6 * * *"         # 08:00 Cairo in winter, 09:00 in summer (before the daily brief)
+  workflow_dispatch:
+
+permissions:
+  contents: write             # to commit data/stats.json
+  actions: write              # to delete old state caches
+
+concurrency:
+  group: quran-autopost       # same token as the posting runs: never refresh it at the same time
+  cancel-in-progress: false
+
+jobs:
+  stats:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      TZ: Africa/Cairo
+      TIKTOK_CLIENT_KEY: ${{ vars.TIKTOK_CLIENT_KEY || secrets.TIKTOK_CLIENT_KEY }}
+      TIKTOK_CLIENT_SECRET: ${{ secrets.TIKTOK_CLIENT_SECRET }}
+      TIKTOK_REFRESH_TOKEN: ${{ secrets.TIKTOK_REFRESH_TOKEN }}
+      STATE_KEY: ${{ secrets.AUTOPOST_STATE_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+
+      - run: pip install -q -r backend/requirements.txt
+
+      - uses: ./.github/actions/state-restore
+
+      - name: Read TikTok numbers
+        continue-on-error: true
+        working-directory: backend
+        run: python -m autopost stats
+
+      # Always save: reading stats can rotate the TikTok refresh token.
+      - if: always()
+        uses: ./.github/actions/state-save
+
+      - name: Commit data/stats.json
+        continue-on-error: true
+        run: |
+          git add data/stats.json 2>/dev/null || exit 0
+          git diff --cached --quiet && { echo "No change"; exit 0; }
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -q -m "TikTok stats $(date +%F)"
+          git pull -q --rebase origin main && git push -q origin HEAD:main
