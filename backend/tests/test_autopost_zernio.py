@@ -146,3 +146,50 @@ def test_auto_mode_failure_is_reported(monkeypatch, tmp_path):
     monkeypatch.setattr(run, "make_video", lambda *a: (_ for _ in ()).throw(RuntimeError("render broke")))
     assert run.main() == 1
     assert notes and "render broke" in notes[0]
+
+
+def test_wait_url_polls_until_link(monkeypatch):
+    monkeypatch.setenv("ZERNIO_API_KEY", "k")
+    answers = iter([
+        Resp(200, {"post": {"status": "publishing", "platforms": [{"platform": "tiktok", "status": "uploading"}]}}),
+        Resp(200, {"post": {"status": "published", "platforms": [
+            {"platform": "tiktok", "status": "published", "platformPostUrl": "https://tt/v/9"}]}}),
+    ])
+    paths: list = []
+
+    def request(method, url, **kw):
+        paths.append(url.rsplit("/v1", 1)[1])
+        return next(answers)
+
+    monkeypatch.setattr(zernio.requests, "request", request)
+    monkeypatch.setattr(zernio.time, "sleep", lambda s: None)
+    got = zernio.wait_url("p9", timeout_s=600, every=20)
+    assert got["url"] == "https://tt/v/9" and paths == ["/posts/p9", "/posts/p9"]
+
+
+def test_wait_url_gives_up_without_link(monkeypatch):
+    monkeypatch.setenv("ZERNIO_API_KEY", "k")
+    monkeypatch.setattr(zernio.requests, "request", lambda *a, **k: Resp(200, {"post": {"platforms": [
+        {"platform": "tiktok", "status": "uploading"}]}}))
+    monkeypatch.setattr(zernio.time, "sleep", lambda s: None)
+    got = zernio.wait_url("p9", timeout_s=0, every=20)
+    assert got == {"status": "uploading", "url": "", "error": ""}
+
+
+@pytest.mark.parametrize("later, expect", [
+    ({"status": "published", "url": "https://tt/v/5", "error": ""}, "https://tt/v/5"),
+    ({"status": "uploading", "url": "", "error": ""}, "لسه بيتجهز"),
+    ({"status": "failed", "url": "", "error": "spam check"}, "spam check"),
+])
+def test_note_carries_link_or_reason(monkeypatch, flow, later, expect):
+    notes: list = []
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "t")
+    monkeypatch.setenv("TELEGRAM_CHAT_ID", "1")
+    monkeypatch.setattr(run.telegram, "notify", notes.append)
+    monkeypatch.setattr(run.zernio, "post_video", lambda *a: {"publishId": "p5", "status": "uploading", "url": ""})
+    monkeypatch.setattr(run.zernio, "wait_url", lambda pid, t: later)
+    job = _job()
+    state = {"pending": job, "history": []}
+    assert run.handle(job, state, {**flow, "mode": "auto"}) == "done"
+    assert len(notes) == 1 and expect in notes[0]
+    assert state["pending"] is None

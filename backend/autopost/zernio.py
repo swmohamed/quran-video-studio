@@ -7,6 +7,7 @@ set the ZERNIO_API_KEY secret. Docs: https://docs.zernio.com/platforms/tiktok
 from __future__ import annotations
 
 import os
+import time
 from pathlib import Path
 
 import requests
@@ -108,3 +109,27 @@ def post_video(path: Path, caption: str, cfg: dict) -> dict:
     plat = next((p for p in post.get("platforms", []) if p.get("platform") == "tiktok"), {})
     return {"publishId": post.get("_id", ""), "status": plat.get("status") or status or "published",
             "url": data.get("platformPostUrl") or plat.get("platformPostUrl") or ""}
+
+
+def wait_url(post_id: str, timeout_s: float = 600, every: float = 20) -> dict:
+    """Poll GET /v1/posts/{id} until TikTok gives the video's link or fails.
+    Returns {"status", "url", "error"}; url stays "" if it isn't ready in time
+    (TikTok can take long; Zernio fills it in later)."""
+    end = time.monotonic() + timeout_s
+    last = {"status": "", "url": "", "error": ""}
+    while True:
+        try:
+            code, data = _call("GET", f"/posts/{post_id}")
+        except requests.RequestException as exc:
+            code, data = 0, {"error": str(exc)}
+        if code == 200:
+            post = data.get("post") or {}
+            plat = next((p for p in post.get("platforms", []) if p.get("platform") == "tiktok"), {})
+            last = {"status": plat.get("status") or post.get("status") or "",
+                    "url": plat.get("platformPostUrl") or "",
+                    "error": plat.get("errorMessage") or ""}
+            if last["url"] or last["status"] in ("failed", "cancelled"):
+                return last
+        if time.monotonic() + every > end:
+            return last
+        time.sleep(every)
