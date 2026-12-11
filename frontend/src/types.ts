@@ -197,6 +197,8 @@ export interface HeaderSettings {
   gap: number;
   color: string;
   lineHeight: number;
+  /** Surah-name font id; empty or missing = the verse font, drawn bold. */
+  arabicFont?: string;
 }
 
 export interface TextSettings {

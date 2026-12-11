@@ -118,6 +118,11 @@ def _header_line_height(ts: TextSettings) -> float:
     return max(0.0, min(5.0, float(getattr(ts.header, "lineHeight", 1.2) or 0.0)))
 
 
+def _header_ar_font(ts: TextSettings) -> str:
+    """Surah name font: the header's own choice, else the verse font (bold)."""
+    return getattr(ts.header, "arabicFont", "") or ts.arabic.font
+
+
 def _outline_on(ts: TextSettings) -> bool:
     return bool(getattr(ts, "outline", False))
 
@@ -383,9 +388,12 @@ def render_persistent_frame(surah: int, ts: TextSettings, layout: Layout,
         hlh = _header_line_height(ts)
         if ts.header.showArabic:
             specs: list = []
-            b = _block(meta["arabicName"], FONTS_DIR / "Amiri-Bold.ttf", _header_ar_size(ts, scale),
+            hfont = _header_ar_font(ts)
+            b = _block(meta["arabicName"],
+                       FONTS_DIR / "Amiri-Bold.ttf" if hfont == "amiri" else fontsvc.font_path(hfont, "arabic"),
+                       _header_ar_size(ts, scale),
                        ink, width - int(160 * scale), hlh, rtl=True, outline=_outline_on(ts),
-                       spec_out=specs)
+                       spec_out=specs, weight=None if hfont == "amiri" else 700)
             sp = specs[0] if specs else None
             canvas.alpha_composite(b, ((width - b.width) // 2, y - _spec_crop_top(sp)))
             y += _spec_layout_h(sp, b) + gap
@@ -498,7 +506,8 @@ def layout_contract(layout: Layout, ts: TextSettings, width: int, height: int, s
         "fonts": {
             "arabic": {"id": ts.arabic.font, "size": layout.ar_size},
             "translation": {"id": ts.translation.font, "size": layout.tr_size},
-            "headerArabic": {"id": "amiri-bold", "size": _header_ar_size(ts, scale)},
+            "headerArabic": {"id": "amiri-bold" if _header_ar_font(ts) == "amiri" else _header_ar_font(ts),
+                             "size": _header_ar_size(ts, scale)},
             "headerEnglish": {"id": "inter", "size": _header_en_size(ts, scale)},
         },
         "marker": {"qcfScaleEm": MARKER_BOX, "fallbackScaleEm": MARKER_FALLBACK, "gapEm": MARKER_GAP},

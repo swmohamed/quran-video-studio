@@ -42,7 +42,7 @@ class CardSettings(BaseModel):
 
 
 class ArabicTextSettings(BaseModel):
-    font: str = "amiri"
+    font: str = "notonaskh"  # bundled Amiri 1.002 misplaces harakat; Naskh places them correctly
     size: int = Field(68, ge=36, le=140)
     color: str = "#f5f1e8"
     lineHeight: float = Field(1.85, ge=0, le=5)
@@ -51,7 +51,7 @@ class ArabicTextSettings(BaseModel):
 
 
 class TranslationSettings(BaseModel):
-    font: str = "amiri"
+    font: str = "inter"
     size: int = Field(40, ge=20, le=64)
     color: str = "#d8d2c4"
     lineHeight: float = Field(1.5, ge=0, le=5)
@@ -68,6 +68,7 @@ class HeaderSettings(BaseModel):
     size: int = Field(64, ge=28, le=96)   # Arabic name size at 1080×1920
     gap: int = Field(18, ge=4, le=48)     # space between Arabic and English names
     color: str = "#f5f1e8"               # same ink as the Arabic verse by default
+    arabicFont: str = ""                 # empty = same font as the verse, drawn bold
     lineHeight: float = Field(1.2, ge=0, le=5)
 
 

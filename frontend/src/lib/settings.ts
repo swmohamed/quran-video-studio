@@ -35,8 +35,8 @@ export const DEFAULT_SETTINGS: EditorSettings = {
       padding: 32,
       positionPct: 52,
     },
-    arabic: { font: "amiri", size: 68, color: "#f5f1e8", lineHeight: 1.85, offsetX: 0, offsetY: 0 },
-    translation: { font: "amiri", size: 40, color: "#d8d2c4", lineHeight: 1.5, offsetX: 0, offsetY: 0 },
+    arabic: { font: "notonaskh", size: 68, color: "#f5f1e8", lineHeight: 1.85, offsetX: 0, offsetY: 0 },
+    translation: { font: "inter", size: 40, color: "#d8d2c4", lineHeight: 1.5, offsetX: 0, offsetY: 0 },
     header: { show: true, showArabic: true, showEnglish: true, showNumber: true, topPct: 7, size: 64, gap: 18, color: "#f5f1e8", lineHeight: 1.2 },
     showAyahNumber: true,
     refColor: "#c9a45c",
@@ -46,7 +46,7 @@ export const DEFAULT_SETTINGS: EditorSettings = {
 };
 
 export const SETTINGS_STORAGE_KEY = "qvs.settings.v2";
-export const SETTINGS_SCHEMA_VERSION = 3;
+export const SETTINGS_SCHEMA_VERSION = 4;
 
 type StoredSettings = {
   version: number;
@@ -59,6 +59,13 @@ export function migrateSettings(value: unknown): EditorSettings {
   const savedBackground = isPlainObject(saved.background) ? saved.background : undefined;
   const safeSaved = { ...saved, background: savedBackground };
   const merged = deepMerge(structuredClone(DEFAULT_SETTINGS), safeSaved);
+
+  // v4: the bundled Amiri puts harakat on the wrong letters, so settings saved
+  // before v4 that still use it move to Noto Naskh (Arabic) and Inter (English).
+  if (storedVersion(value) < 4) {
+    if (merged.text.arabic.font === "amiri") merged.text.arabic.font = "notonaskh";
+    if (merged.text.translation.font === "amiri") merged.text.translation.font = "inter";
+  }
 
   if (savedBackground && typeof savedBackground.transitionDuration !== "number") {
     merged.background.crossfade = true;
@@ -87,7 +94,7 @@ export function loadSettings(): EditorSettings {
 
 export function saveSettings(settings: EditorSettings): boolean {
   try {
-    const stored: StoredSettings = { version: SETTINGS_SCHEMA_VERSION, settings: migrateSettings(settings) };
+    const stored: StoredSettings = { version: SETTINGS_SCHEMA_VERSION, settings: migrateSettings({ version: SETTINGS_SCHEMA_VERSION, settings }) };
     localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(stored));
     return true;
   } catch {
@@ -121,6 +128,10 @@ export function applyPreset(base: EditorSettings, preset: Preset): EditorSetting
   };
   next.fadeMs = merged.fadeMs;
   return next;
+}
+
+function storedVersion(value: unknown): number {
+  return isPlainObject(value) && typeof value.version === "number" ? value.version : 0;
 }
 
 function unwrapStoredSettings(value: unknown): unknown {
