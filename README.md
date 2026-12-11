@@ -170,7 +170,7 @@ text/audio come from.
   downloaded; check internet access. Already-cached ayahs keep working.
 - **Backend not reachable** — the backend window shows errors; it must stay open.
 
-## Auto-post to TikTok (every 4 hours)
+## Auto-post to TikTok (3 times a day)
 
 `backend/autopost/` makes a new video on a schedule and posts it to your TikTok
 with TikTok's official [Content Posting API](https://developers.tiktok.com/docs/en/content-posting-api-get-started).
@@ -181,8 +181,8 @@ Each run:
    Yasin, Ar-Rahman, Al-Mulk, Juz' Amma, verses on patience, mercy and dua…).
    Every passage is used once, in shuffled order, before any comes back, and
    none repeats within `minRepeatDays` (30). Some slots follow the day:
-   Al-Kahf on Friday, night verses (Al-Mulk, Al-Waqi'ah, the Mu'awwidhat…) in
-   the late slots, fasting verses in Ramadan and Hajj verses on 1–13 Dhul
+   Al-Kahf from Thursday evening to Friday afternoon, night verses (Al-Mulk, Al-Waqi'ah, the Mu'awwidhat…) in
+   the late slot (22:00), fasting verses in Ramadan and Hajj verses on 1–13 Dhul
    Hijjah (Hijri dates computed offline; `hijriOffsetDays` corrects a one-day
    difference). Edit `data/passages.json` to add or remove passages; a line's
    optional `title` becomes the first line of the caption.
@@ -228,14 +228,17 @@ Each run:
 
 ### Run it on GitHub Actions (PC can stay off)
 
-`.github/workflows/autopost.yml` runs the same thing every 4 hours on GitHub's
-servers (cron is UTC: 02:00, 06:00, 10:00, 14:00, 18:00, 22:00 Cairo time).
+`.github/workflows/autopost.yml` runs the same thing 3 times a day on GitHub's
+servers, at 06:00, 19:00 and 22:00 Cairo time all year: GitHub cron is UTC, so
+each time has a summer and a winter trigger and a small `slot` job lets only
+the right one run (GitHub often starts scheduled runs a few minutes late).
 Settings live in `.github/autopost.json`; the reciter switches at Cairo midnight.
 
 In approval mode a run cannot sit and wait, so it works in steps: each run
 first checks Telegram for your answer on the previous video (**Post** → it is
 published now; **Skip** → dropped), then makes the next video and sends it to
-you. So a video you approve goes out at the next run, up to 4 hours later.
+you. So a video you approve goes out at the next run (the longest gap is
+06:00 → 19:00).
 Use **Actions → Quran auto-post → Run workflow** to run it sooner.
 
 1. Create the TikTok app (step 1 of *Setup*). Nothing needs to be installed on your PC.
@@ -289,7 +292,7 @@ secrets are masked in them.
   the app for audit in the developer portal, then set `"privacy":
   "PUBLIC_TO_EVERYONE"`. TikTok's guidelines say audited apps should serve
   creators posting their own content, and they review the posting flow.
-- About 15 Direct Posts per account per 24 hours (6 per day here is fine).
+- About 15 Direct Posts per account per 24 hours (3 per day here is fine).
 - Alternative without Direct Post: `"tiktok": {"mode": "inbox"}` sends each
   video to your TikTok inbox as a draft that you finish in the app
   (scope `video.upload`, at most 5 pending drafts per 24 hours).

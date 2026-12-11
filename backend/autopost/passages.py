@@ -2,7 +2,9 @@
 
 Every passage is used once, in shuffled order, before any comes back, and a
 passage is never reused within minRepeatDays. On top of that a few slots are
-steered by the day: Al-Kahf on Friday, night verses in the late slots, fasting
+steered by the day: Al-Kahf from Thursday evening to Friday afternoon (the
+sunnah window, Thursday sunset to Friday sunset, taken as 18:00 to 18:00),
+night verses in the late slots, fasting
 verses in Ramadan and Hajj verses in early Dhul Hijjah. Passages marked
 "only" are kept for their day or season. Hijri dates are computed offline with
 the tabular calendar, which can be a day off the moon sighting; hijriOffsetDays
@@ -17,6 +19,7 @@ from pathlib import Path
 
 RULE_DEFAULTS = {"ramadan": 2, "hajj": 2, "friday": 2, "night": 2}  # passages per day for each rule
 NIGHT_HOURS = (21, 4)  # 21:00 up to 03:59 local time
+KAHF_FROM_HOUR = 18    # Thursday 18:00 to Friday 17:59 local time
 
 
 def load(path: Path) -> list[dict]:
@@ -55,7 +58,8 @@ def active_rules(now: dt.datetime, cfg: dict) -> list[str]:
         rules.append("ramadan")
     if hm == 12 and hd <= 13:
         rules.append("hajj")
-    if now.weekday() == 4 and not night:
+    kahf = (now.weekday() == 3 and now.hour >= KAHF_FROM_HOUR) or (now.weekday() == 4 and now.hour < KAHF_FROM_HOUR)
+    if kahf and not night:
         rules.append("friday")
     if night:
         rules.append("night")

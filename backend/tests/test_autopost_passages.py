@@ -42,6 +42,9 @@ check("1 Ramadan 1447 = 18 Feb 2026", P.hijri(dt.date(2026, 2, 18)) == (1447, 9,
 check("10 Dhul Hijjah 1447 = 27 May 2026", P.hijri(dt.date(2026, 5, 27)) == (1447, 12, 10))
 check("Friday daytime -> friday", P.active_rules(dt.datetime(2026, 12, 11, 10), {}) == ["friday"])
 check("Friday 22:00 -> night", P.active_rules(dt.datetime(2026, 12, 11, 22), {}) == ["night"])
+check("Thursday 19:00 -> friday", P.active_rules(dt.datetime(2026, 12, 10, 19), {}) == ["friday"])
+check("Friday 19:00 -> nothing", P.active_rules(dt.datetime(2026, 12, 11, 19), {}) == [])
+check("Thursday 06:00 -> nothing", P.active_rules(dt.datetime(2026, 12, 10, 6), {}) == [])
 check("Ramadan day -> ramadan", P.active_rules(dt.datetime(2026, 2, 25, 14), {}) == ["ramadan"])
 check("offset moves the start", P.active_rules(dt.datetime(2026, 2, 17, 14), {"hijriOffsetDays": 1}) == ["ramadan"])
 
@@ -70,10 +73,15 @@ def min_gap(run: list[tuple[dt.datetime, dict]]) -> int:
 print("== picking, 6 a day (every 4 hours) ==")
 six = simulate(dt.datetime(2026, 12, 1), 200, [2, 6, 10, 14, 18, 22])
 check("no passage within 30 days", min_gap(six) >= 30, f"shortest gap {min_gap(six)} days")
-fri = [p for now, p in six if now.weekday() == 4 and 4 <= now.hour < 21]
-check("Al-Kahf / Al-Jumu'ah on Friday daytime", sum(p.get("only") == "friday" for p in fri) >= len(fri) // 2)
-check("friday-only passages never on other days",
-      all(now.weekday() == 4 for now, p in six if p.get("only") == "friday"))
+def kahf_window(now: dt.datetime) -> bool:
+    return (now.weekday() == 3 and now.hour >= 18) or (now.weekday() == 4 and now.hour < 18)
+
+
+fri = [p for now, p in six if kahf_window(now) and 4 <= now.hour < 21]
+check("Al-Kahf / Al-Jumu'ah from Thursday evening to Friday afternoon",
+      sum(p.get("only") == "friday" for p in fri) >= len(fri) // 2)
+check("friday-only passages never outside that window",
+      all(kahf_window(now) for now, p in six if p.get("only") == "friday"))
 night = [p for now, p in six if now.hour in (22, 2)]
 share = sum("night" in p.get("tags", []) for p in night) / len(night)
 check("late slots mostly night passages", share > 0.5, f"{share:.0%}")
@@ -86,9 +94,16 @@ check("Hajj-only passages only on 1-13 Dhul Hijjah",
 used = Counter(p["id"] for _, p in six if not p.get("only"))
 check("every everyday passage gets used", len(used) == len(general), f"{len(used)}/{len(general)}")
 
-print("== picking, 3 a day ==")
-three = simulate(dt.datetime(2026, 12, 1), 200, [6, 14, 22], seed=2)
+print("== picking, 3 a day (06:00, 19:00, 22:00) ==")
+three = simulate(dt.datetime(2026, 12, 1), 200, [6, 19, 22], seed=2)
 check("no passage within 30 days", min_gap(three) >= 30, f"shortest gap {min_gap(three)} days")
+k3 = [p for now, p in three if (now.weekday(), now.hour) in ((3, 19), (4, 6))]
+check("Thursday 19:00 and Friday 06:00 get Al-Kahf / Al-Jumu'ah",
+      sum(p.get("only") == "friday" for p in k3) >= len(k3) * 0.9, f"{sum(p.get('only') == 'friday' for p in k3)}/{len(k3)}")
+n3 = [p for now, p in three if now.hour == 22]
+check("22:00 gets night verses", sum("night" in p.get("tags", []) for p in n3) / len(n3) > 0.6)
+check("no Al-Kahf on Friday 19:00",
+      not any(p.get("only") == "friday" for now, p in three if (now.weekday(), now.hour) == (4, 19)))
 
 print("== state survives a save ==")
 st: dict = {}
