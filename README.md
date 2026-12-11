@@ -212,9 +212,53 @@ Each run:
    automatically; log in again only if it has not run for ~180 days.
 5. **Try it** — `autopost.bat run --dry-run` renders the next video without
    posting (check `output/`), then `autopost.bat run` for a real run.
-6. **Schedule** — `powershell -ExecutionPolicy Bypass -File schedule_autopost.ps1`
+6. **Schedule on your PC (optional)** — `powershell -ExecutionPolicy Bypass -File schedule_autopost.ps1`
    registers the `QuranAutoPost` task every 4 hours. The PC must be on and
    signed in. Logs: `output/autopost.log`.
+
+### Run it on GitHub Actions (PC can stay off)
+
+`.github/workflows/autopost.yml` runs the same thing every 4 hours on GitHub's
+servers (cron is UTC: 02:00, 06:00, 10:00, 14:00, 18:00, 22:00 Cairo time).
+Settings live in `.github/autopost.json`; the reciter switches at Cairo midnight.
+
+In approval mode a run cannot sit and wait, so it works in steps: each run
+first checks Telegram for your answer on the previous video (**Post** → it is
+published now; **Skip** → dropped), then makes the next video and sends it to
+you. So a video you approve goes out at the next run, up to 4 hours later.
+Use **Actions → Quran auto-post → Run workflow** to run it sooner.
+
+1. Do steps 1 and 4 of *Setup* once on your PC (TikTok app + `autopost.bat login`),
+   then run `autopost.bat token` and copy the printed refresh token.
+2. In the repo: **Settings → Secrets and variables → Actions → New repository
+   secret**, add:
+
+   | Secret | Value |
+   |---|---|
+   | `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET` | from your TikTok app |
+   | `TIKTOK_REFRESH_TOKEN` | from `autopost.bat token` |
+   | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | your bot and chat id |
+   | `PEXELS_API_KEY` and/or `PIXABAY_API_KEY` | stock background keys |
+   | `AUTOPOST_STATE_KEY` | any long random password (encrypts the saved TikTok token) |
+
+3. Merge to the default branch (scheduled workflows only run from it), then
+   press **Run workflow** once to test.
+
+Between runs, the next-ayat position, the pending video and the TikTok token
+are kept in an Actions cache (the token encrypted with `AUTOPOST_STATE_KEY`).
+TikTok rotates the refresh token on every use, so if that cache is ever lost,
+run `autopost.bat login` and `autopost.bat token` again and update
+`TIKTOK_REFRESH_TOKEN`.
+
+Cost and limits: this repo is public, so standard GitHub-hosted runners are
+free with no monthly minute cap. A run should take roughly 5–10 minutes
+(installing FFmpeg and packages, downloading recitation and footage, encoding a
+60-second 1080×1920 video); the job is capped at 60 minutes. On a private repo
+that would be about 900–1,800 of the 2,000 free minutes a month, so use
+`"quality": "high"` there. GitHub turns off scheduled workflows in a public repo
+after 60 days without any commits; it emails you first, and one click on
+**Enable workflow** turns it back on. Workflow logs in a public repo are public;
+secrets are masked in them.
 
 ### TikTok limits to know
 

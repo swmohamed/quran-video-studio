@@ -1,6 +1,9 @@
-"""python -m autopost [run|login|status] [--dry-run]   (run from backend/)"""
+"""python -m autopost [run|login|status|token] [--dry-run]   (run from backend/)
+
+token: prints the saved refresh token, to paste into the TIKTOK_REFRESH_TOKEN GitHub secret."""
 from __future__ import annotations
 
+import json
 import sys
 
 from autopost import tiktok
@@ -12,6 +15,9 @@ def cli() -> int:
     if args[0] == "login":
         tok = tiktok.login()
         print(f"Logged in. Scopes: {tok.get('scope')}")
+        return 0
+    if args[0] == "token":
+        print(json.loads(tiktok.TOKEN_FILE.read_text(encoding="utf-8"))["refresh_token"])
         return 0
     if args[0] == "status":
         print(tiktok.creator_info())

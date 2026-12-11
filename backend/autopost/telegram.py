@@ -51,13 +51,14 @@ def notify(text: str) -> None:
 
 
 def wait_decision(key: str, state: dict, timeout_s: int) -> str | None:
-    """Long-polls for 'post' or 'skip' on this key. Returns None on timeout.
+    """Polls for 'post' or 'skip' on this key (timeout_s=0: one quick check). None = no answer yet.
     state['tgOffset'] is kept so old presses are not read twice."""
     _, chat = _cfg()
     end = time.time() + timeout_s
-    while time.time() < end:
-        updates = _call("getUpdates", timeout=70, data={
-            "offset": state.get("tgOffset", 0), "timeout": 50, "allowed_updates": '["callback_query"]'})
+    while True:
+        wait = int(max(0, min(50, end - time.time())))
+        updates = _call("getUpdates", timeout=wait + 20, data={
+            "offset": state.get("tgOffset", 0), "timeout": wait, "allowed_updates": '["callback_query"]'})
         for u in updates:
             state["tgOffset"] = u["update_id"] + 1
             cq = u.get("callback_query") or {}
@@ -68,4 +69,5 @@ def wait_decision(key: str, state: dict, timeout_s: int) -> str | None:
                 _call("answerCallbackQuery", data={"callback_query_id": cq["id"],
                                                    "text": "Posting…" if action == "post" else "Skipped"})
                 return action
-    return None
+        if time.time() >= end and not updates:
+            return None

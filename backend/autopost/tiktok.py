@@ -41,6 +41,8 @@ def _client() -> tuple[str, str]:
 
 
 def _save_token(tok: dict) -> dict:
+    if os.environ.get("GITHUB_ACTIONS"):  # keep rotated tokens out of public Actions logs
+        print(f"::add-mask::{tok['access_token']}\n::add-mask::{tok['refresh_token']}")
     now = time.time()
     tok["expires_at"] = now + int(tok.get("expires_in", 0)) - 120
     tok["refresh_expires_at"] = now + int(tok.get("refresh_expires_in", 0))
@@ -98,6 +100,9 @@ def login(scopes: str = "user.info.basic,video.publish,video.upload") -> dict:
 
 
 def access_token() -> str:
+    seed = os.environ.get("TIKTOK_REFRESH_TOKEN")
+    if not TOKEN_FILE.exists() and seed:  # first CI run: start from the token saved in GitHub Secrets
+        return _token_request({"grant_type": "refresh_token", "refresh_token": seed})["access_token"]
     if not TOKEN_FILE.exists():
         raise TikTokError("Not logged in. Run: python -m autopost login")
     tok = json.loads(TOKEN_FILE.read_text(encoding="utf-8"))
