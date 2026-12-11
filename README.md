@@ -228,27 +228,34 @@ published now; **Skip** → dropped), then makes the next video and sends it to
 you. So a video you approve goes out at the next run, up to 4 hours later.
 Use **Actions → Quran auto-post → Run workflow** to run it sooner.
 
-1. Do steps 1 and 4 of *Setup* once on your PC (TikTok app + `autopost.bat login`),
-   then run `autopost.bat token` and copy the printed refresh token.
+1. Create the TikTok app (step 1 of *Setup*). Nothing needs to be installed on your PC.
 2. In the repo: **Settings → Secrets and variables → Actions → New repository
    secret**, add:
 
    | Secret | Value |
    |---|---|
    | `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET` | from your TikTok app |
-   | `TIKTOK_REFRESH_TOKEN` | from `autopost.bat token` |
    | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | your bot and chat id |
    | `PEXELS_API_KEY` and/or `PIXABAY_API_KEY` | stock background keys |
    | `AUTOPOST_STATE_KEY` | any long random password (encrypts the saved TikTok token) |
+   | `TIKTOK_REFRESH_TOKEN` | optional: only if you logged in on your PC with `autopost.bat login` + `autopost.bat token` |
 
-3. Merge to the default branch (scheduled workflows only run from it), then
-   press **Run workflow** once to test.
+3. Merge to the default branch. Scheduled runs and the **Run workflow** button
+   only work for workflows on the default branch.
+4. **Log in to TikTok from GitHub** — Actions → **TikTok login** → Run workflow:
+   - Leave the box empty and run. Open the run's log, open the TikTok link it
+     prints, and approve. The browser then shows a "can't reach localhost" page;
+     that is expected. Copy that page's whole address.
+   - Run **TikTok login** again and paste the address in the box. The token is
+     saved encrypted for the auto-post runs. The code works once and only for a
+     few minutes, so do this step right away.
+5. Actions → **Quran auto-post** → Run workflow to test. The first video arrives
+   on Telegram.
 
 Between runs, the next-ayat position, the pending video and the TikTok token
 are kept in an Actions cache (the token encrypted with `AUTOPOST_STATE_KEY`).
-TikTok rotates the refresh token on every use, so if that cache is ever lost,
-run `autopost.bat login` and `autopost.bat token` again and update
-`TIKTOK_REFRESH_TOKEN`.
+TikTok rotates the refresh token on every use, so if that cache is ever lost
+(or nothing runs for 7 days), run the **TikTok login** workflow again.
 
 Cost and limits: this repo is public, so standard GitHub-hosted runners are
 free with no monthly minute cap. A run should take roughly 5–10 minutes

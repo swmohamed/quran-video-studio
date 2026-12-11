@@ -1,0 +1,34 @@
+name: Save autopost state
+description: Encrypts the TikTok token and saves state (plus the pending video) to the Actions cache, then drops older caches.
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        rm -rf autopost-state && mkdir -p autopost-state/output
+        [ -f data/autopost_state.json ] && cp data/autopost_state.json autopost-state/
+        python3 - <<'PY'
+        import json, os, shutil
+        try:
+            job = json.load(open("data/autopost_state.json")).get("pending") or {}
+        except FileNotFoundError:
+            job = {}
+        for f in (job.get("file"), job.get("preview")):
+            if f and os.path.isfile(f):
+                shutil.copy(f, "autopost-state/output/")
+        PY
+        if [ -f data/tiktok_token.json ]; then
+          openssl enc -aes-256-cbc -pbkdf2 -salt -pass env:STATE_KEY \
+            -in data/tiktok_token.json -out autopost-state/tiktok_token.enc
+          rm -f data/tiktok_token.json
+        fi
+    - uses: actions/cache/save@v4
+      with:
+        path: autopost-state
+        key: autopost-state-${{ github.run_id }}
+    - shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        gh cache list -R "$GITHUB_REPOSITORY" --key autopost-state- --json key -L 100 -q '.[].key' \
+          | grep -vx "autopost-state-$GITHUB_RUN_ID" | xargs -r -n1 gh cache delete -R "$GITHUB_REPOSITORY" || true

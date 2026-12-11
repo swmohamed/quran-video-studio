@@ -46,62 +46,11 @@ jobs:
 
       # State (next ayat, pending video, TikTok token) lives in an Actions cache between runs.
       # The token is encrypted with AUTOPOST_STATE_KEY because caches in a public repo are not secret.
-      - name: Restore state
-        uses: actions/cache/restore@v4
-        with:
-          path: autopost-state
-          key: autopost-state-${{ github.run_id }}
-          restore-keys: autopost-state-
-
-      - name: Unpack state
-        run: |
-          test -n "$STATE_KEY" || { echo "Set the AUTOPOST_STATE_KEY secret"; exit 1; }
-          mkdir -p autopost-state data output
-          [ -f autopost-state/autopost_state.json ] && cp autopost-state/autopost_state.json data/
-          [ -d autopost-state/output ] && cp -r autopost-state/output/. output/
-          if [ -f autopost-state/tiktok_token.enc ]; then
-            openssl enc -d -aes-256-cbc -pbkdf2 -pass env:STATE_KEY \
-              -in autopost-state/tiktok_token.enc -out data/tiktok_token.json
-          fi
-          true
+      - uses: ./.github/actions/state-restore
 
       - name: Make and post the next video
         working-directory: backend
         run: python -m autopost run
 
-      - name: Pack state
-        if: always()
-        run: |
-          rm -rf autopost-state && mkdir -p autopost-state/output
-          [ -f data/autopost_state.json ] && cp data/autopost_state.json autopost-state/
-          # keep only the pending video (and its preview) for the next run
-          python - <<'PY'
-          import json, os, shutil
-          try:
-              job = json.load(open("data/autopost_state.json")).get("pending") or {}
-          except FileNotFoundError:
-              job = {}
-          for f in (job.get("file"), job.get("preview")):
-              if f and os.path.isfile(f):
-                  shutil.copy(f, "autopost-state/output/")
-          PY
-          if [ -f data/tiktok_token.json ]; then
-            openssl enc -aes-256-cbc -pbkdf2 -salt -pass env:STATE_KEY \
-              -in data/tiktok_token.json -out autopost-state/tiktok_token.enc
-            rm -f data/tiktok_token.json
-          fi
-
-      - name: Save state
-        if: always()
-        uses: actions/cache/save@v4
-        with:
-          path: autopost-state
-          key: autopost-state-${{ github.run_id }}
-
-      - name: Delete older state caches
-        if: always()
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh cache list -R "$GITHUB_REPOSITORY" --key autopost-state- --json key -L 100 -q '.[].key' \
-            | grep -vx "autopost-state-$GITHUB_RUN_ID" | xargs -r -n1 gh cache delete -R "$GITHUB_REPOSITORY" || true
+      - if: always()
+        uses: ./.github/actions/state-save

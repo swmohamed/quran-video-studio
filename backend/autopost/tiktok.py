@@ -7,6 +7,7 @@ file data/tiktok_token.json is git-ignored.
 from __future__ import annotations
 
 import hashlib
+import hmac
 import http.server
 import json
 import os
@@ -27,6 +28,7 @@ REDIRECT_PORT = int(os.environ.get("TIKTOK_REDIRECT_PORT", "8765"))
 REDIRECT_URI = os.environ.get("TIKTOK_REDIRECT_URI", f"http://localhost:{REDIRECT_PORT}/callback/")
 SINGLE_CHUNK_MAX = 64 * 1024 * 1024
 CHUNK = 10 * 1024 * 1024
+SCOPES = "user.info.basic,video.publish,video.upload"
 
 
 class TikTokError(RuntimeError):
@@ -60,7 +62,7 @@ def _token_request(data: dict) -> dict:
     return _save_token(body)
 
 
-def login(scopes: str = "user.info.basic,video.publish,video.upload") -> dict:
+def login(scopes: str = SCOPES) -> dict:
     """One-time browser login. Opens TikTok, catches the redirect on localhost."""
     key, _ = _client()
     verifier = secrets.token_urlsafe(64)[:96]
@@ -96,6 +98,41 @@ def login(scopes: str = "user.info.basic,video.publish,video.upload") -> dict:
     if "error" in got:
         raise TikTokError(f"Login refused: {got.get('error')} {got.get('error_description', '')}")
     return _token_request({"code": got["code"], "grant_type": "authorization_code",
+                           "redirect_uri": REDIRECT_URI, "code_verifier": verifier})
+
+
+def _ci_pkce() -> tuple[str, str]:
+    """Verifier + state that two separate GitHub Actions runs can both rebuild from AUTOPOST_STATE_KEY."""
+    key = os.environ.get("AUTOPOST_STATE_KEY") or os.environ.get("STATE_KEY") or ""
+    if not key:
+        raise TikTokError("Set the AUTOPOST_STATE_KEY secret.")
+    client_key, _ = _client()
+    verifier = hmac.new(key.encode(), f"pkce:{client_key}".encode(), hashlib.sha256).hexdigest()  # 64 chars
+    state = hmac.new(key.encode(), f"state:{client_key}".encode(), hashlib.sha256).hexdigest()[:24]
+    return verifier, state
+
+
+def login_url() -> str:
+    """Step 1 of the browser-free login: the URL to open and approve."""
+    verifier, state = _ci_pkce()
+    return AUTH_URL + "?" + urllib.parse.urlencode({
+        "client_key": _client()[0], "scope": SCOPES, "response_type": "code", "redirect_uri": REDIRECT_URI,
+        "state": state, "code_challenge": hashlib.sha256(verifier.encode()).hexdigest(),
+        "code_challenge_method": "S256"})
+
+
+def login_with_code(pasted: str) -> dict:
+    """Step 2: accepts the code, or the whole localhost address it was in."""
+    verifier, state = _ci_pkce()
+    pasted = pasted.strip()
+    if "code=" in pasted:
+        q = urllib.parse.parse_qs(urllib.parse.urlparse(pasted).query or pasted.split("?", 1)[-1])
+        if q.get("state", [state])[0] != state:
+            raise TikTokError("This address is from another login attempt; run step 1 again.")
+        code = q["code"][0]
+    else:
+        code = urllib.parse.unquote(pasted)
+    return _token_request({"code": code, "grant_type": "authorization_code",
                            "redirect_uri": REDIRECT_URI, "code_verifier": verifier})
 
 

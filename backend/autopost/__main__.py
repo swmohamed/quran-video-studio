@@ -1,4 +1,6 @@
-"""python -m autopost [run|login|status|token] [--dry-run]   (run from backend/)
+"""python -m autopost [run|login|status|token|login-url|login-code CODE] [--dry-run]   (run from backend/)
+
+login-url / login-code: two-step login for GitHub Actions (no local install), see README.
 
 token: prints the saved refresh token, to paste into the TIKTOK_REFRESH_TOKEN GitHub secret."""
 from __future__ import annotations
@@ -14,6 +16,13 @@ def cli() -> int:
     args = sys.argv[1:] or ["run"]
     if args[0] == "login":
         tok = tiktok.login()
+        print(f"Logged in. Scopes: {tok.get('scope')}")
+        return 0
+    if args[0] == "login-url":
+        print("Open this link, approve, then copy the address of the page it lands on:\n" + tiktok.login_url())
+        return 0
+    if args[0] == "login-code" and len(args) > 1:
+        tok = tiktok.login_with_code(args[1])
         print(f"Logged in. Scopes: {tok.get('scope')}")
         return 0
     if args[0] == "token":
