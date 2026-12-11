@@ -173,7 +173,11 @@ text/audio come from.
 ## Auto-post to TikTok (3 times a day)
 
 `backend/autopost/` makes a new video on a schedule and posts it to your TikTok
-with TikTok's official [Content Posting API](https://developers.tiktok.com/docs/en/content-posting-api-get-started).
+through [Zernio](https://docs.zernio.com/platforms/tiktok) (`"poster": "zernio"`,
+the default), whose TikTok app is already audited, so posts are public. Set
+`"poster": "tiktok"` to post with your own app and TikTok's
+[Content Posting API](https://developers.tiktok.com/docs/en/content-posting-api-get-started)
+instead (private only until TikTok audits it; see *TikTok limits to know*).
 Each run:
 
 1. **Ayat** — `"selection": "popular"` (the default) picks from the well-known
@@ -245,6 +249,15 @@ longest gap is 06:00 → 19:00).
 Use **Actions → Quran auto-post → Run workflow** to run it sooner. If the
 Telegram message of a waiting video was deleted, tick **Skip the video waiting
 for your Telegram answer** in that form: the run drops it and makes a new one.
+Tick **Post the video waiting for your Telegram answer now** instead to publish
+it without a press. A Post press is saved with the video, so if publishing
+fails the next run tries again by itself; tick Skip to drop it instead.
+
+**Zernio:** make an account on zernio.com, connect TikTok there, create an API
+key and save it as the repository secret `ZERNIO_API_KEY`. The run finds your
+connected TikTok account by itself; if you connect more than one, add a
+Variable `ZERNIO_TIKTOK_ACCOUNT_ID`, or set `"zernio": {"username": "..."}`.
+Connecting TikTok lets Zernio post to that account.
 
 1. Create the TikTok app (step 1 of *Setup*). Nothing needs to be installed on your PC.
 2. In the repo: **Settings → Secrets and variables → Actions → New repository
@@ -307,6 +320,9 @@ private (`SELF_ONLY`) posts may not show until the app is audited. Run it by
 hand with **Actions → TikTok stats → Run workflow** (on `main`).
 
 ### TikTok limits to know
+
+These apply to `"poster": "tiktok"` (your own TikTok app). The stats workflow
+always uses your own app's token, whichever poster you pick.
 
 - Until TikTok **audits** your app, API posts are private only: the account
   must be set to private and posts use `SELF_ONLY`. To post publicly, submit

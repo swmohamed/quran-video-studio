@@ -1,0 +1,110 @@
+"""Post to TikTok through Zernio (zernio.com, formerly Late).
+
+TikTok only lets an app it has not audited post to private accounts, so public posts go
+through Zernio's own audited TikTok app instead. Connect TikTok once on zernio.com, then
+set the ZERNIO_API_KEY secret. Docs: https://docs.zernio.com/platforms/tiktok
+"""
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+import requests
+
+API = "https://zernio.com/api/v1"
+
+
+class ZernioError(RuntimeError):
+    pass
+
+
+def _key() -> str:
+    key = os.environ.get("ZERNIO_API_KEY", "")
+    if not key:
+        raise ZernioError("Set the ZERNIO_API_KEY secret (zernio.com -> API keys).")
+    return key
+
+
+def _call(method: str, path: str, body: dict | None = None, params: dict | None = None) -> tuple[int, dict]:
+    r = requests.request(method, f"{API}{path}", json=body, params=params, timeout=180,
+                         headers={"Authorization": f"Bearer {_key()}"})
+    try:
+        data = r.json() if r.content else {}
+    except ValueError:
+        data = {"error": r.text[:300]}
+    return r.status_code, data
+
+
+def _err(code: int, data: dict) -> str:
+    msg = data.get("error") or data.get("message") or data
+    if isinstance(msg, dict):
+        msg = msg.get("message") or msg.get("code") or msg
+    return f"{code} {msg}"
+
+
+def tiktok_account(username: str = "") -> dict:
+    """The connected TikTok account. ZERNIO_TIKTOK_ACCOUNT_ID wins; else the only (or named) one."""
+    fixed = os.environ.get("ZERNIO_TIKTOK_ACCOUNT_ID", "").strip()
+    if fixed:
+        return {"_id": fixed}
+    code, data = _call("GET", "/accounts", params={"platform": "tiktok"})
+    if code != 200:
+        raise ZernioError(f"Listing accounts failed: {_err(code, data)}")
+    accounts = [a for a in data.get("accounts", []) if a.get("platform", "tiktok") == "tiktok"]
+    if username:
+        accounts = [a for a in accounts if (a.get("username") or "").lstrip("@").lower()
+                    == username.lstrip("@").lower()] or accounts
+    if not accounts:
+        raise ZernioError("No TikTok account is connected on zernio.com.")
+    acc = accounts[0]
+    if acc.get("needsReconnection") or acc.get("isActive") is False:
+        raise ZernioError(f"TikTok account {acc.get('username')} needs reconnecting on zernio.com.")
+    return acc
+
+
+def upload(path: Path) -> str:
+    """Presign, PUT the file to storage, return the public URL for mediaItems."""
+    size = path.stat().st_size
+    code, data = _call("POST", "/media/presign",
+                       {"filename": path.name, "contentType": "video/mp4", "size": size})
+    if code != 200 or "uploadUrl" not in data:
+        raise ZernioError(f"Upload URL request failed: {_err(code, data)}")
+    with path.open("rb") as fh:  # no Authorization header: this goes to storage, not the API
+        r = requests.put(data["uploadUrl"], data=fh, timeout=600,
+                         headers={"Content-Type": "video/mp4", "Content-Length": str(size)})
+    if r.status_code not in (200, 201):
+        raise ZernioError(f"Video upload failed: {r.status_code} {r.text[:200]}")
+    return data["publicUrl"]
+
+
+def post_video(path: Path, caption: str, cfg: dict) -> dict:
+    """Upload and publish now. cfg: privacy, allowComment, allowDuet, allowStitch, username.
+    Returns {"publishId", "status", "url"}; a duplicate of an earlier post counts as done."""
+    acc = tiktok_account(cfg.get("username", ""))
+    url = upload(path)
+    body = {
+        "content": caption[:2200],
+        "mediaItems": [{"type": "video", "url": url}],
+        "platforms": [{"platform": "tiktok", "accountId": acc["_id"]}],
+        "tiktokSettings": {
+            "privacy_level": cfg.get("privacy") or "PUBLIC_TO_EVERYONE",
+            "allow_comment": bool(cfg.get("allowComment", True)),
+            "allow_duet": bool(cfg.get("allowDuet", False)),
+            "allow_stitch": bool(cfg.get("allowStitch", False)),
+            "content_preview_confirmed": True,
+            "express_consent_given": True,
+        },
+        "publishNow": True,
+    }
+    code, data = _call("POST", "/posts", body)
+    if code == 409 and data.get("existingPostId"):  # a retry after a run that died mid-way
+        return {"publishId": data["existingPostId"], "status": "ALREADY_POSTED", "url": ""}
+    post = data.get("post") or {}
+    status = post.get("status") or ""
+    results = data.get("platformResults") or []
+    if code not in (200, 201) or status in ("failed", "partial"):
+        reason = "; ".join(str(r.get("error")) for r in results if r.get("error")) or _err(code, data)
+        raise ZernioError(f"Zernio post failed: {reason}")
+    plat = next((p for p in post.get("platforms", []) if p.get("platform") == "tiktok"), {})
+    return {"publishId": post.get("_id", ""), "status": plat.get("status") or status or "published",
+            "url": data.get("platformPostUrl") or plat.get("platformPostUrl") or ""}
