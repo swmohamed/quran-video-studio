@@ -235,7 +235,7 @@ export function VersePreview({
               lang="ar"
               dir="rtl"
               style={{
-                fontFamily: "var(--font-amiri)",
+                fontFamily: ARABIC_STACKS[text.header.arabicFont || text.arabic.font] ?? "var(--font-amiri)",
                 fontWeight: 700,
                 fontSize: headerSize,
                 lineHeight: headerLh,

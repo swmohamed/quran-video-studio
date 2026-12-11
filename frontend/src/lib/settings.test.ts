@@ -36,4 +36,20 @@ describe("settings migration", () => {
     expect(stored.version).toBe(SETTINGS_SCHEMA_VERSION);
     expect(stored.settings.background.id).toBe("night-sky");
   });
+  it("moves pre-v4 Amiri text to Noto Naskh and Inter, but keeps a v4 choice", () => {
+    const text = { arabic: { font: "amiri" }, translation: { font: "amiri" } };
+    const old = migrateSettings({ version: 3, settings: { text } });
+    expect(old.text.arabic.font).toBe("notonaskh");
+    expect(old.text.translation.font).toBe("inter");
+    const kept = migrateSettings({ version: 4, settings: { text } });
+    expect(kept.text.arabic.font).toBe("amiri");
+    expect(kept.text.translation.font).toBe("amiri");
+  });
+
+  it("keeps an Amiri choice made in the editor when saving", () => {
+    const picked = structuredClone(DEFAULT_SETTINGS);
+    picked.text.arabic.font = "amiri";
+    expect(saveSettings(picked)).toBe(true);
+    expect(loadSettings().text.arabic.font).toBe("amiri");
+  });
 });

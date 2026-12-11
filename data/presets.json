@@ -8,8 +8,8 @@
         "background": { "id": "night-sky", "brightness": 80, "contrast": 100, "saturation": 90, "blur": 0, "darkOverlay": 42, "position": "center" },
         "text": {
           "card": { "visible": true, "color": "#0a0c12", "opacity": 64, "radius": 24, "borderWidth": 0, "borderColor": "#c9a45c", "widthPct": 92, "padding": 40, "positionPct": 52 },
-          "arabic": { "font": "amiri", "size": 92, "color": "#f5f1e8", "lineHeight": 1.55 },
-          "translation": { "font": "amiri", "size": 32, "color": "#d8d2c4", "lineHeight": 1.35 },
+          "arabic": { "font": "notonaskh", "size": 92, "color": "#f5f1e8", "lineHeight": 1.55 },
+          "translation": { "font": "inter", "size": 32, "color": "#d8d2c4", "lineHeight": 1.35 },
           "header": { "show": true, "showArabic": true, "showEnglish": true, "showNumber": true },
           "showAyahNumber": true,
           "refColor": "#c9a45c"
@@ -25,7 +25,7 @@
         "background": { "id": "sand", "brightness": 70, "contrast": 100, "saturation": 70, "blur": 2, "darkOverlay": 48, "position": "center" },
         "text": {
           "card": { "visible": false, "opacity": 0 },
-          "arabic": { "font": "amiri", "size": 88, "color": "#f2ede1", "lineHeight": 1.55 },
+          "arabic": { "font": "notonaskh", "size": 88, "color": "#f2ede1", "lineHeight": 1.55 },
           "translation": { "font": "inter", "size": 30, "color": "#cfc9bb", "lineHeight": 1.35 },
           "header": { "show": true, "showArabic": false, "showEnglish": true, "showNumber": true },
           "showAyahNumber": true,
@@ -59,8 +59,8 @@
         "background": { "id": "emerald", "brightness": 82, "contrast": 98, "saturation": 95, "blur": 6, "darkOverlay": 42, "position": "center" },
         "text": {
           "card": { "visible": true, "color": "#0a100c", "opacity": 64, "radius": 28, "borderWidth": 0, "borderColor": "#c9a45c", "widthPct": 92, "padding": 40, "positionPct": 52 },
-          "arabic": { "font": "amiri", "size": 92, "color": "#f4f2e7", "lineHeight": 1.55 },
-          "translation": { "font": "amiri", "size": 32, "color": "#d5d0c2", "lineHeight": 1.35 },
+          "arabic": { "font": "notonaskh", "size": 92, "color": "#f4f2e7", "lineHeight": 1.55 },
+          "translation": { "font": "inter", "size": 32, "color": "#d5d0c2", "lineHeight": 1.35 },
           "header": { "show": true, "showArabic": true, "showEnglish": true, "showNumber": true },
           "showAyahNumber": true,
           "refColor": "#cbb787"

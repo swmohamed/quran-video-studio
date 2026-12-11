@@ -148,7 +148,6 @@ def text_style(cfg: dict) -> TextSettings:
     ts.translation.font, ts.translation.size = st["translationFont"], int(st["translationSize"])
     ts.translation.lineHeight = float(st["translationLineHeight"])
     ts.translation.color = st["translationColor"]
-    ts.header.arabicFont = st["arabicFont"]
     return ts
 
 
