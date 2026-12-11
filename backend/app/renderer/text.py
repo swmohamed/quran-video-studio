@@ -19,14 +19,15 @@ lanczos downscale in FFmpeg) — never drawn small and then enlarged.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 from typing import Any, Callable
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFilter
 
 from app.core.config import FONTS_DIR
 from app.models.schemas import TextSettings
-from app.renderer.shaping import TextBlockSpec, render_text_block, ink_halo
+from app.renderer.shaping import TextBlockSpec, render_text_block
 from app.services import fonts as fontsvc
 from app.services import qpc as qpcsvc
 from app.services.quran import get_surah
@@ -52,6 +53,11 @@ MARKER_FONT = FONTS_DIR / "NotoNaskhArabic.ttf"
 MARKER_BOX = 1.42
 MARKER_FALLBACK = 1.12
 MARKER_GAP = 0.12
+# Ornament sits a little below the baseline, like the QCF glyph does.
+MARKER_DESCENT = 0.12
+# Soft halo around the ornament: blur radius (em) and strongest alpha.
+MARKER_HALO = 0.035
+MARKER_HALO_ALPHA = 150
 
 _ARABIC_INDIC = str.maketrans("0123456789", "٠١٢٣٤٥٦٧٨٩")
 
@@ -196,7 +202,25 @@ def _marker_slot(surah: int | None, number: int | None, ar_size: float) -> tuple
             except Exception:
                 return font_size, font_size, gap
     font_size = MARKER_FALLBACK * ar_size
-    return font_size, font_size, MARKER_GAP * font_size
+    width = _fallback_marker_ratio(len(str(int(number or 1)))) * font_size
+    return font_size, max(font_size, width), MARKER_GAP * font_size
+
+
+@lru_cache(maxsize=4)
+def _fallback_marker_ratio(digits: int) -> float:
+    """Ink width / font size of the Noto U+06DD ornament for 1-3 digits.
+
+    The ring widens with the number, so a fixed 1em slot let it run into
+    the last word of the verse.
+    """
+    probe = 200.0
+    try:
+        img = _block("\u06DD" + arabic_indic(int("8" * max(1, digits))), MARKER_FONT, probe,
+                     "#ffffff", int(probe * 4), 1.0, rtl=True)
+        ink = img.getchannel("A").getbbox()
+        return (ink[2] - ink[0]) / probe if ink else 1.0
+    except Exception:
+        return 1.0
 
 
 def draw_ayah_marker(img: Image.Image, box: tuple[int, int, int, int],
@@ -228,12 +252,18 @@ def draw_ayah_marker(img: Image.Image, box: tuple[int, int, int, int],
     if glyph is None:
         font = MARKER_FONT if MARKER_FONT.exists() else num_font_path
         try:
+            # No outline here: the halo is added once, below. Outlining the
+            # block too stacked two dark halos and filled the ornament black.
             glyph = _block(
                 "\u06DD" + arabic_indic(number), font, size, color,
-                max(int(size * 4), w + 8), 1.0, rtl=True, outline=outline,
+                max(int(size * 4), w + 8), 1.0, rtl=True,
             )
-            bearing_left = max(0, (max(w, 1) - glyph.width) // 2)
-            bearing_top = glyph.height
+            ink = glyph.getchannel("A").getbbox()
+            if ink:
+                glyph = glyph.crop(ink)
+            # Centre the ornament in its slot so it never runs into the verse.
+            bearing_left = (max(w, 1) - glyph.width) // 2
+            bearing_top = glyph.height - int(round(size * MARKER_DESCENT))
         except Exception:
             return
     if baseline is None:
@@ -241,8 +271,27 @@ def draw_ayah_marker(img: Image.Image, box: tuple[int, int, int, int],
     px = x + int(bearing_left)
     py = int(baseline) - int(bearing_top)
     if outline:
-        glyph = ink_halo(glyph, max(1, int(round(size * 0.04))))
+        glyph, pad = marker_halo(glyph, max(1, int(round(size * MARKER_HALO))))
+        px -= pad
+        py -= pad
     img.alpha_composite(glyph, (px, py))
+
+
+def marker_halo(glyph: Image.Image, radius: int) -> tuple[Image.Image, int]:
+    """Soft dark glow around the ayah ornament, outside the strokes only.
+
+    ink_halo's max filter suits plain letters but closes the small gaps inside
+    the ornament, so the circle came out as a black blot. A light blur keeps
+    the ring and number white and readable on bright footage.
+    """
+    pad = radius * 3
+    canvas = Image.new("RGBA", (glyph.width + 2 * pad, glyph.height + 2 * pad), (0, 0, 0, 0))
+    canvas.alpha_composite(glyph, (pad, pad))
+    soft = canvas.getchannel("A").filter(ImageFilter.GaussianBlur(radius))
+    out = Image.new("RGBA", canvas.size, (8, 7, 6, 0))
+    out.putalpha(soft.point(lambda p: min(MARKER_HALO_ALPHA, int(p * 1.6))))
+    out.alpha_composite(canvas)
+    return out, pad
 
 
 @dataclass
