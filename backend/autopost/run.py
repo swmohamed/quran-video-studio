@@ -33,7 +33,12 @@ DEFAULTS: dict = {
     "deleteAfterPost": False,
     # Text style: no dark box behind the text (the footage shows fully); a soft
     # outline keeps it readable. darkOverlay/brightness lightly tone the footage.
-    "style": {"textBox": False, "outline": True, "darkOverlay": 18, "brightness": 95},
+    # Noto Naskh places the harakat correctly; the bundled Amiri 1.002 shifts them
+    # onto the wrong letters. Inter keeps the English clean on a phone.
+    "style": {"textBox": False, "outline": True, "darkOverlay": 18, "brightness": 95,
+              "arabicFont": "notonaskh", "arabicSize": 76,
+              "translationFont": "inter", "translationSize": 38, "translationLineHeight": 1.45,
+              "translationColor": "#ffffff"},
     "tiktok": {"mode": "direct", "privacy": "SELF_ONLY", "disableComment": False,
                "disableDuet": True, "disableStitch": True},
 }
@@ -137,7 +142,13 @@ def _fallback_id(wanted: str) -> str:
 def text_style(cfg: dict) -> TextSettings:
     ts = TextSettings()
     ts.card.visible = bool(cfg["style"]["textBox"])
-    ts.outline = bool(cfg["style"]["outline"])
+    st = cfg["style"]
+    ts.outline = bool(st["outline"])
+    ts.arabic.font, ts.arabic.size = st["arabicFont"], int(st["arabicSize"])
+    ts.translation.font, ts.translation.size = st["translationFont"], int(st["translationSize"])
+    ts.translation.lineHeight = float(st["translationLineHeight"])
+    ts.translation.color = st["translationColor"]
+    ts.header.arabicFont = st["arabicFont"]
     return ts
 
 

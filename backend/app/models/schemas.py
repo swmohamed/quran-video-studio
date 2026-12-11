@@ -68,6 +68,7 @@ class HeaderSettings(BaseModel):
     size: int = Field(64, ge=28, le=96)   # Arabic name size at 1080×1920
     gap: int = Field(18, ge=4, le=48)     # space between Arabic and English names
     color: str = "#f5f1e8"               # same ink as the Arabic verse by default
+    arabicFont: str = ""                 # empty = Amiri Bold; else an id from the Arabic font list (drawn bold)
     lineHeight: float = Field(1.2, ge=0, le=5)
 
 
