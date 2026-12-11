@@ -1,4 +1,6 @@
-"""python -m autopost [run|login|status|token|login-url|login-code CODE] [--dry-run]   (run from backend/)
+"""python -m autopost [run|login|status|token|login-url|login-code CODE] [--dry-run] [--skip-pending]   (run from backend/)
+
+--skip-pending: drop the video waiting for a Telegram answer (say its message was deleted) and make a new one.
 
 login-url / login-code: two-step login for GitHub Actions (no local install), see README.
 
@@ -34,7 +36,7 @@ def cli() -> int:
         print(tiktok.creator_info())
         return 0
     if args[0] == "run":
-        return run_main(dry_run="--dry-run" in args)
+        return run_main(dry_run="--dry-run" in args, skip_pending="--skip-pending" in args)
     print(__doc__)
     return 2
 
