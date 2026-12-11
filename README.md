@@ -208,7 +208,8 @@ Each run:
    create an app, add **Login Kit** and **Content Posting API** (turn on
    *Direct Post*), add the **Desktop** platform with redirect URI
    `http://localhost:8765/callback/`, and request the scopes
-   `user.info.basic`, `video.publish`, `video.upload`.
+   `user.info.basic`, `video.publish`, `video.upload`, plus `user.info.stats`
+   and `video.list` (Display API) for the daily stats below.
 2. **Secrets** — `copy autopost.env.example.bat autopost.env.bat` and fill in
    `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET`. For approval mode, create a bot
    with [@BotFather](https://t.me/BotFather) for `TELEGRAM_BOT_TOKEN`, send the
@@ -286,6 +287,22 @@ that would be about 900–1,800 of the 2,000 free minutes a month, so use
 after 60 days without any commits; it emails you first, and one click on
 **Enable workflow** turns it back on. Workflow logs in a public repo are public;
 secrets are masked in them.
+
+### Daily TikTok stats
+
+`.github/workflows/tiktok-stats.yml` runs once a day (06:00 UTC: 08:00 Cairo in
+winter, 09:00 in summer) and commits `data/stats.json`: followers, following,
+total likes and video count from `user/info`, and views, likes, comments and
+shares for up to 100 recent videos from `video/list`. It keeps one snapshot per
+day for 30 days, and `latest.change` holds the change since the previous day.
+It only reads from TikTok. If anything fails, the file's `error` field says
+why and the last good numbers stay; posting is never affected.
+
+It needs the scopes `user.info.stats` and `video.list`. After adding them to
+the TikTok app, run the **TikTok login** workflow again (both steps) so the
+saved token carries them. TikTok's `video/list` returns public videos, so
+private (`SELF_ONLY`) posts may not show until the app is audited. Run it by
+hand with **Actions → TikTok stats → Run workflow** (on `main`).
 
 ### TikTok limits to know
 

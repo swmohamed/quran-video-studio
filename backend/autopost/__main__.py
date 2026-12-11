@@ -1,8 +1,10 @@
-"""python -m autopost [run|login|status|token|login-url|login-code CODE] [--dry-run] [--skip-pending]   (run from backend/)
+"""python -m autopost [run|login|status|stats|token|login-url|login-code CODE] [--dry-run] [--skip-pending]   (run from backend/)
 
 --skip-pending: drop the video waiting for a Telegram answer (say its message was deleted) and make a new one.
 
 login-url / login-code: two-step login for GitHub Actions (no local install), see README.
+
+stats: saves followers and per-video views to data/stats.json (never fails the run).
 
 token: prints the saved refresh token, to paste into the TIKTOK_REFRESH_TOKEN GitHub secret."""
 from __future__ import annotations
@@ -35,6 +37,9 @@ def cli() -> int:
     if args[0] == "status":
         print(tiktok.creator_info())
         return 0
+    if args[0] == "stats":
+        from autopost.stats import main as stats_main
+        return stats_main()
     if args[0] == "run":
         return run_main(dry_run="--dry-run" in args, skip_pending="--skip-pending" in args)
     print(__doc__)

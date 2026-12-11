@@ -28,7 +28,8 @@ REDIRECT_PORT = int(os.environ.get("TIKTOK_REDIRECT_PORT", "8765"))
 REDIRECT_URI = os.environ.get("TIKTOK_REDIRECT_URI", f"http://localhost:{REDIRECT_PORT}/callback/")
 SINGLE_CHUNK_MAX = 64 * 1024 * 1024
 CHUNK = 10 * 1024 * 1024
-SCOPES = "user.info.basic,video.publish,video.upload"
+# user.info.stats + video.list: followers and per-video views for data/stats.json (autopost stats).
+SCOPES = "user.info.basic,user.info.stats,video.list,video.publish,video.upload"
 
 
 class TikTokError(RuntimeError):
@@ -159,6 +160,57 @@ def _api(path: str, body: dict | None = None) -> dict:
     if r.status_code != 200 or err.get("code") not in (None, "ok"):
         raise TikTokError(f"{path}: {err.get('code')} {err.get('message')} (log_id {err.get('log_id')})")
     return data.get("data") or {}
+
+
+def granted_scopes() -> set[str]:
+    """Scopes on the saved token (empty if unknown)."""
+    if not TOKEN_FILE.exists():
+        return set()
+    tok = json.loads(TOKEN_FILE.read_text(encoding="utf-8"))
+    return {s.strip() for s in str(tok.get("scope", "")).split(",") if s.strip()}
+
+
+def _get(path: str, fields: list[str]) -> dict:
+    r = requests.get(f"{API}{path}", params={"fields": ",".join(fields)}, timeout=30,
+                     headers={"Authorization": f"Bearer {access_token()}"})
+    data = r.json() if r.content else {}
+    err = data.get("error") or {}
+    if r.status_code != 200 or err.get("code") not in (None, "ok"):
+        raise TikTokError(f"{path}: {err.get('code')} {err.get('message')} (log_id {err.get('log_id')})")
+    return data.get("data") or {}
+
+
+USER_FIELDS = ["open_id", "display_name", "follower_count", "following_count", "likes_count", "video_count"]
+VIDEO_FIELDS = ["id", "title", "video_description", "create_time", "duration", "share_url",
+                "view_count", "like_count", "comment_count", "share_count"]
+
+
+def user_info() -> dict:
+    """GET /user/info/ (counts need user.info.stats)."""
+    return _get("/user/info/", USER_FIELDS).get("user") or {}
+
+
+def list_videos(limit: int = 100) -> list[dict]:
+    """POST /video/list/ (scope video.list), newest first, up to `limit` videos."""
+    out: list[dict] = []
+    cursor = None
+    while len(out) < limit:
+        body = {"max_count": min(20, limit - len(out))}
+        if cursor is not None:
+            body["cursor"] = cursor
+        r = requests.post(f"{API}/video/list/", params={"fields": ",".join(VIDEO_FIELDS)}, json=body, timeout=30,
+                          headers={"Authorization": f"Bearer {access_token()}",
+                                   "Content-Type": "application/json; charset=UTF-8"})
+        data = r.json() if r.content else {}
+        err = data.get("error") or {}
+        if r.status_code != 200 or err.get("code") not in (None, "ok"):
+            raise TikTokError(f"/video/list/: {err.get('code')} {err.get('message')} (log_id {err.get('log_id')})")
+        page = data.get("data") or {}
+        out += page.get("videos") or []
+        if not page.get("has_more"):
+            break
+        cursor = page.get("cursor")
+    return out
 
 
 def creator_info() -> dict:
