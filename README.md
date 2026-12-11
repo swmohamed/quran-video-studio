@@ -203,8 +203,12 @@ Each run:
    `fallbackBackground`.
 4. **Approval or auto** — `"mode": "approval"` sends the video to your Telegram
    with the surah, ayat and reciter plus **Post / Skip** buttons, and posts only
-   after you press Post. `"mode": "auto"` posts straight away. Either way the
-   TikTok caption names the surah, ayat and reciter (`caption` template).
+   after you press Post. `"mode": "auto"` (the setting in `.github/autopost.json`)
+   posts straight away and sends you a Telegram note with the link, or the
+   error if it failed (a failed video is posted again by the next run). A video
+   that was waiting for approval when you switch to auto is posted by the next
+   run, unless you pressed Skip on it. Either way the TikTok caption names the
+   surah, ayat and reciter (`caption` template).
 
 ### Setup
 

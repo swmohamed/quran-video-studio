@@ -74,7 +74,7 @@ def test_duplicate_counts_as_posted(api):
 
 def _job():
     return {"file": "x.mp4", "caption": "c", "surah": 25, "fromAyah": 73, "toAyah": 75, "reciter": "r",
-            "surahAr": "الفرقان", "surahEn": "Al-Furqan", "next": {"surah": 1, "ayah": 1}}
+            "surahAr": "الفرقان", "surahEn": "Al-Furqan", "reciterAr": "r", "next": {"surah": 1, "ayah": 1}}
 
 
 @pytest.fixture
@@ -99,3 +99,50 @@ def test_post_press_is_kept_when_posting_fails(monkeypatch, flow):
     monkeypatch.setattr(run, "_post", lambda *a: {"publishId": "p1", "status": "published", "url": ""})
     assert run.handle(job, state, flow) == "done"
     assert state["pending"] is None and state["history"][-1]["publishId"] == "p1"
+
+
+def test_auto_mode_posts_and_notifies(monkeypatch, flow):
+    notes: list = []
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "t")
+    monkeypatch.setenv("TELEGRAM_CHAT_ID", "1")
+    monkeypatch.setattr(run.telegram, "notify", notes.append)
+    monkeypatch.setattr(run, "_approve", lambda *a: pytest.fail("auto mode asked for approval"))
+    monkeypatch.setattr(run, "_post", lambda *a: {"publishId": "p1", "status": "published", "url": "https://tt/v/1"})
+    job = {**_job(), "reciterAr": "المنشاوي"}
+    state = {"pending": job, "history": []}
+    assert run.handle(job, state, {**flow, "mode": "auto"}) == "done"
+    assert state["pending"] is None
+    assert len(notes) == 1 and "https://tt/v/1" in notes[0]
+
+
+def test_auto_mode_honors_skip_on_old_approval_video(monkeypatch, flow):
+    monkeypatch.setattr(run.telegram, "wait_decision", lambda key, state, t: "skip")
+    monkeypatch.setattr(run, "_post", lambda *a: pytest.fail("posted a skipped video"))
+    job = {**_job(), "sentToTelegram": True, "reciterAr": "r"}
+    state = {"pending": job, "history": []}
+    assert run.handle(job, state, {**flow, "mode": "auto"}) == "done"
+    assert state["history"][-1]["status"] == "SKIPPED"
+
+
+def test_auto_mode_posts_old_approval_video_without_answer(monkeypatch, flow):
+    monkeypatch.setattr(run.telegram, "wait_decision", lambda key, state, t: None)
+    monkeypatch.setattr(run, "_post", lambda *a: {"publishId": "p2", "status": "published", "url": ""})
+    job = {**_job(), "sentToTelegram": True, "reciterAr": "r"}
+    state = {"pending": job, "history": []}
+    assert run.handle(job, state, {**flow, "mode": "auto"}) == "done"
+    assert state["history"][-1]["publishId"] == "p2"
+
+
+def test_auto_mode_failure_is_reported(monkeypatch, tmp_path):
+    notes: list = []
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "t")
+    monkeypatch.setenv("TELEGRAM_CHAT_ID", "1")
+    monkeypatch.setattr(run.telegram, "notify", notes.append)
+    monkeypatch.setattr(run, "STATE_FILE", tmp_path / "state.json")
+    monkeypatch.setattr(run, "OUTPUT_DIR", tmp_path)
+    cfgfile = tmp_path / "cfg.json"
+    cfgfile.write_text('{"mode": "auto"}', encoding="utf-8")
+    monkeypatch.setattr(run, "CONFIG_FILE", cfgfile)
+    monkeypatch.setattr(run, "make_video", lambda *a: (_ for _ in ()).throw(RuntimeError("render broke")))
+    assert run.main() == 1
+    assert notes and "render broke" in notes[0]
