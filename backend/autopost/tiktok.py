@@ -138,18 +138,30 @@ def login_with_code(pasted: str) -> dict:
 
 
 def access_token() -> str:
-    seed = os.environ.get("TIKTOK_REFRESH_TOKEN")
-    if not TOKEN_FILE.exists() and seed:  # first CI run: start from the token saved in GitHub Secrets
-        return _token_request({"grant_type": "refresh_token", "refresh_token": seed})["access_token"]
-    if not TOKEN_FILE.exists():
-        raise TikTokError("Not logged in. Run: python -m autopost login")
-    tok = json.loads(TOKEN_FILE.read_text(encoding="utf-8"))
-    if time.time() < tok.get("expires_at", 0):
-        return tok["access_token"]
-    if time.time() >= tok.get("refresh_expires_at", 0):
-        raise TikTokError("TikTok login expired. Run: python -m autopost login")
-    # Refresh tokens rotate: the new one is saved immediately.
-    return _token_request({"grant_type": "refresh_token", "refresh_token": tok["refresh_token"]})["access_token"]
+    """A valid access token. Refresh tokens rotate, and each new one is saved to the token
+    file at once; on GitHub, state-save also copies it into the TIKTOK_REFRESH_TOKEN secret
+    (when SECRETS_TOKEN is set), so the secret holds the newest refresh token and survives a
+    lost Actions cache."""
+    seed = (os.environ.get("TIKTOK_REFRESH_TOKEN") or "").strip()
+    tok = json.loads(TOKEN_FILE.read_text(encoding="utf-8")) if TOKEN_FILE.exists() else None
+    if tok and (not seed or tok.get("refresh_token") == seed):
+        if time.time() < tok.get("expires_at", 0):
+            return tok["access_token"]
+        if time.time() >= tok.get("refresh_expires_at", 0):
+            raise TikTokError("TikTok login expired. Run the TikTok login workflow (or: python -m autopost login).")
+        return _token_request({"grant_type": "refresh_token", "refresh_token": tok["refresh_token"]})["access_token"]
+    # No token file, or the secret differs from it: try the secret first (it is updated on every
+    # rotation), then the file's own refresh token in case the secret could not be updated.
+    tries = [rt for rt in (seed, (tok or {}).get("refresh_token")) if rt]
+    if not tries:
+        raise TikTokError("Not logged in. Run the TikTok login workflow (or: python -m autopost login).")
+    err: TikTokError | None = None
+    for rt in dict.fromkeys(tries):
+        try:
+            return _token_request({"grant_type": "refresh_token", "refresh_token": rt})["access_token"]
+        except TikTokError as e:
+            err = e
+    raise err  # type: ignore[misc]
 
 
 def _api(path: str, body: dict | None = None) -> dict:

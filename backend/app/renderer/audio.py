@@ -219,3 +219,41 @@ def quality_warnings(path: Path) -> tuple[list[str], dict[str, float]]:
         "rmsDbfs": round(float(rms_db), 2),
         "silenceRatio": round(silence_ratio, 4),
     }
+
+
+# --- optional: start the recitation within the first moment of the video ---
+# Social feeds decide in the first second; a pause before the first word reads
+# as a slow start. This cuts only the quiet head of the WHOLE track (never
+# between ayahs), keeps a short lead-in, and is opt-in (RenderRequest.trimLeadSilence).
+LEAD_KEEP_S = 0.06        # kept before the first word so its attack is never clipped
+LEAD_MIN_S = 0.15         # smaller heads are left alone
+LEAD_MAX_S = 3.0          # never cut more than this, whatever the analysis says
+LEAD_BELOW_PEAK_DB = 30.0 # "quiet" = this far under the loudest frame (and never under -50 dB)
+LEAD_ONSET_FRAMES = 6     # 30 ms of continuous sound marks the first word
+
+
+def lead_silence(path: Path) -> float:
+    """Seconds of quiet before the recitation starts that can be cut (0 if under LEAD_MIN_S)."""
+    mono = _decode(path).mean(axis=1)
+    fn = int(SR * FRAME_MS / 1000)
+    db = _frame_db(mono, fn)
+    if len(db) == 0:
+        return 0.0
+    thresh = max(-50.0, float(db.max()) - LEAD_BELOW_PEAK_DB)
+    run = 0
+    for i, loud in enumerate(db > thresh):
+        run = run + 1 if loud else 0
+        if run >= LEAD_ONSET_FRAMES:
+            lead = (i - LEAD_ONSET_FRAMES + 1) * fn / SR - LEAD_KEEP_S
+            return round(min(lead, LEAD_MAX_S), 3) if lead >= LEAD_MIN_S else 0.0
+    return 0.0
+
+
+def trim_head(src: Path, seconds: float, out_wav: Path) -> None:
+    """Write src without its first `seconds`, with an 8 ms fade-in against clicks."""
+    x = _decode(src)
+    seg = np.ascontiguousarray(x[int(round(seconds * SR)):]).copy()
+    fi = min(len(seg), int(SR * FADE_IN_S))
+    if fi > 0:
+        seg[:fi] *= np.linspace(0.0, 1.0, fi, dtype=np.float32)[:, None]
+    _write_wav(seg, out_wav)

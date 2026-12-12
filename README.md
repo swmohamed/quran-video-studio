@@ -206,6 +206,10 @@ Each run:
    (default 2) softens the footage a little: fine detail like grass is what
    TikTok's compression smears most, and the verse text stays sharp. Set
    `"minClipSize": []` or `"blur": 0` to turn either off.
+   The first ayah's text is on screen from the very first frame, and
+   `"trimLeadSilence": true` (the default) cuts any quiet before the reciter's
+   first word, so the voice starts with it. Set it to `false` to keep the
+   recording's head as is.
 4. **Approval or auto** — `"mode": "approval"` sends the video to your Telegram
    with the surah, ayat and reciter plus **Post / Skip** buttons, and posts only
    after you press Post. `"mode": "auto"` (the setting in `.github/autopost.json`)
@@ -286,7 +290,8 @@ Connecting TikTok lets Zernio post to that account.
    | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | your bot and chat id |
    | `PEXELS_API_KEY` and/or `PIXABAY_API_KEY` | stock background keys |
    | `AUTOPOST_STATE_KEY` | any long random password (encrypts the saved TikTok token) |
-   | `TIKTOK_REFRESH_TOKEN` | optional: only if you logged in on your PC with `autopost.bat login` + `autopost.bat token` |
+   | `SECRETS_TOKEN` | recommended: keeps the TikTok login safe in a secret (see *Keep the TikTok login* below) |
+   | `TIKTOK_REFRESH_TOKEN` | filled in by the runs once `SECRETS_TOKEN` is set; or by hand if you logged in on your PC with `autopost.bat login` + `autopost.bat token` |
 
    Then open the **Variables** tab next to Secrets and add `TIKTOK_CLIENT_KEY`
    (your app's client key) there. It must not be a secret: GitHub hides secret
@@ -307,8 +312,27 @@ Connecting TikTok lets Zernio post to that account.
 
 Between runs, the next-ayat position, the pending video and the TikTok token
 are kept in an Actions cache (the token encrypted with `AUTOPOST_STATE_KEY`).
-TikTok rotates the refresh token on every use, so if that cache is ever lost
-(or nothing runs for 7 days), run the **TikTok login** workflow again.
+That cache can be lost: a run from another branch or a run that had no token
+replaces it, and GitHub drops caches unused for 7 days.
+
+**Keep the TikTok login.** TikTok rotates the refresh token on every use, so the
+runs also write the newest one to the repository secret `TIKTOK_REFRESH_TOKEN`.
+A lost cache then costs nothing: the next run logs in from that secret. The
+token stays in GitHub's encrypted secrets and never goes into the repo or a log.
+`GITHUB_TOKEN` can't write secrets, so this needs a token of your own, once:
+
+1. GitHub → **Settings → Developer settings → Personal access tokens →
+   Fine-grained tokens → Generate new token**.
+2. Repository access: **Only select repositories** → this repo.
+   Permissions → Repository permissions → **Secrets: Read and write**. Nothing else.
+   Pick an expiry (up to a year) and note the date: when it expires the runs warn
+   and the login goes back to the cache only.
+3. Save it in this repo as the Actions secret `SECRETS_TOKEN`.
+4. Run **TikTok login** once (both steps). Its log ends with "Saved the new TikTok
+   login in the TIKTOK_REFRESH_TOKEN secret."
+
+Without `SECRETS_TOKEN` everything works as before, and the runs print a warning
+that the login is kept only in the cache.
 
 Cost and limits: this repo is public, so standard GitHub-hosted runners are
 free with no monthly minute cap. A run should take roughly 5–10 minutes
