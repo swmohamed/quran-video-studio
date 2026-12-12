@@ -1066,7 +1066,7 @@
    "errors": []
   }
  ],
- "updated_at": "2026-12-12T06:00:27+00:00",
+ "updated_at": "2026-12-12T21:18:25+00:00",
  "error": "user/info: Not logged in. Run: python -m autopost login; video/list: Not logged in. Run: python -m autopost login",
  "note": null
 }
