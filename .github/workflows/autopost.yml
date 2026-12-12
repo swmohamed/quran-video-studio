@@ -1,16 +1,12 @@
 # Makes the next Quran video and sends it to Telegram for approval (or posts it in auto mode).
-# Runs 3 times a day on GitHub's servers, at 06:00, 19:00 and 22:00 Cairo time; your PC can stay off.
-# Settings: .github/autopost.json
+# Runs on GitHub's servers 3 times a day, at 06:07, 19:07 and 22:07 Cairo time; your PC can stay off.
+# GitHub never started this repo's scheduled runs, so cron-job.org starts it instead: a job there
+# (time zone Africa/Cairo) calls this workflow's dispatch API on main at those times. To change the
+# times, edit that job. Settings: .github/autopost.json
 name: Quran auto-post
 
 on:
-  schedule:
-    # GitHub cron is UTC and Egypt moves the clock an hour in summer, so each Cairo time has two
-    # triggers (winter UTC+2, summer UTC+3). The "slot" job lets only the one that is right today
-    # through. To change the times, edit both these lines and SLOTS below.
-    - cron: "7 3,16,19 * * *"   # summer: 06:07, 19:07, 22:07 Cairo
-    - cron: "7 4,17,20 * * *"   # winter: 06:07, 19:07, 22:07 Cairo
-  workflow_dispatch:            # "Run workflow" button for a manual run (always runs)
+  workflow_dispatch:            # cron-job.org, or the "Run workflow" button for a manual run
     inputs:
       skip_pending:
         description: "Skip the video waiting for your Telegram answer (e.g. you deleted its message) and make a new one"
@@ -30,35 +26,9 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  slot:
-    runs-on: ubuntu-latest
-    outputs:
-      go: ${{ steps.check.outputs.go }}
-    steps:
-      - id: check
-        env:
-          EVENT: ${{ github.event_name }}
-          SCHEDULE: ${{ github.event.schedule }}
-          SLOTS: "06 19 22"       # Cairo hours that should get a video
-        run: |
-          if [ "$EVENT" != "schedule" ]; then echo "go=true" >> "$GITHUB_OUTPUT"; exit 0; fi
-          # Which UTC hour was this trigger meant for? Read it from the trigger's own cron
-          # line, not the clock, so a run that GitHub starts late still counts for its slot.
-          hours=$(echo "$SCHEDULE" | awk '{print $2}' | tr ',' ' ')
-          now=$(date -u +%H)
-          meant=""
-          for h in $hours; do [ "$h" -le "$((10#$now))" ] && meant=$h; done
-          [ -n "$meant" ] || meant=$(echo "$hours" | awk '{print $NF}')
-          day=$(date -u +%F)
-          [ "$meant" -gt "$((10#$now))" ] && day=$(date -u -d yesterday +%F)
-          cairo=$(TZ=Africa/Cairo date -d "$day $meant:07 UTC" +%H)
-          if echo " $SLOTS " | grep -q " $cairo "; then go=true; else go=false; fi
-          echo "Trigger for $meant:07 UTC = $cairo:07 Cairo -> run: $go"
-          echo "go=$go" >> "$GITHUB_OUTPUT"
-
   autopost:
-    needs: slot
-    if: needs.slot.outputs.go == 'true'
+    # Main only: a run from another branch would replace main's saved state and TikTok token.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
