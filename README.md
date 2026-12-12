@@ -245,9 +245,15 @@ Each run:
 ### Run it on GitHub Actions (PC can stay off)
 
 `.github/workflows/autopost.yml` runs the same thing 3 times a day on GitHub's
-servers, at 06:00, 19:00 and 22:00 Cairo time all year: GitHub cron is UTC, so
-each time has a summer and a winter trigger and a small `slot` job lets only
-the right one run (GitHub often starts scheduled runs a few minutes late).
+servers, at 06:07, 19:07 and 22:07 Cairo time. GitHub never started this repo's
+scheduled runs, so the times live on [cron-job.org](https://cron-job.org): one
+job with time zone Africa/Cairo sends `POST
+https://api.github.com/repos/<owner>/<repo>/actions/workflows/autopost.yml/dispatches`
+with body `{"ref":"main"}` and headers `Accept: application/vnd.github+json` and
+`Authorization: Bearer <token>`, where the token is a fine-grained token for
+this repo only with **Actions: Read and write**. GitHub answers 204 when the run
+starts. The token stays on cron-job.org and expires on the date you picked;
+make a new one before then. The workflow only runs from main.
 Settings live in `.github/autopost.json`; the reciter switches at Cairo midnight.
 
 In approval mode, after a run sends a video to Telegram it keeps listening for
@@ -287,8 +293,8 @@ Connecting TikTok lets Zernio post to that account.
    values in logs, which would turn the login link into `client_key=***`. The
    client key is public anyway; it is part of every TikTok login link.
 
-3. Merge to the default branch. Scheduled runs and the **Run workflow** button
-   only work for workflows on the default branch.
+3. Merge to the default branch. The **Run workflow** button and the dispatch
+   call only work for workflows on the default branch.
 4. **Log in to TikTok from GitHub** — Actions → **TikTok login** → Run workflow:
    - Leave the box empty and run. Open the run's log, open the TikTok link it
      prints, and approve. The browser then shows a "can't reach localhost" page;
@@ -309,9 +315,9 @@ free with no monthly minute cap. A run should take roughly 5–10 minutes
 (installing FFmpeg and packages, downloading recitation and footage, encoding a
 60-second 1080×1920 video); the job is capped at 60 minutes. On a private repo
 that would be about 900–1,800 of the 2,000 free minutes a month, so use
-`"quality": "high"` there. GitHub turns off scheduled workflows in a public repo
-after 60 days without any commits; it emails you first, and one click on
-**Enable workflow** turns it back on. Workflow logs in a public repo are public;
+`"quality": "high"` there. GitHub turns off scheduled workflows (here: TikTok
+stats) in a public repo after 60 days without any commits; it emails you first,
+and one click on **Enable workflow** turns it back on. Workflow logs in a public repo are public;
 secrets are masked in them.
 
 ### Daily TikTok stats
