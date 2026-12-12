@@ -1,8 +1,28 @@
 name: Save autopost state
-description: Encrypts the TikTok token and saves state (plus the pending video) to the Actions cache, then drops older caches.
+description: Keeps the TikTok login in the TIKTOK_REFRESH_TOKEN secret, encrypts the token and saves state (plus the pending video) to the Actions cache, then drops older caches.
 runs:
   using: composite
   steps:
+    # The Actions cache can be lost (a run on another branch, a run that had no token, 7 days
+    # unused), so the newest TikTok refresh token is also written to the TIKTOK_REFRESH_TOKEN
+    # repository secret. GITHUB_TOKEN can't write secrets: this needs a fine-grained token with
+    # "Secrets: Read and write" on this repo, saved as the secret SECRETS_TOKEN (see README).
+    # The token never goes into the repo or the log: gh encrypts it for GitHub, read from stdin.
+    - shell: bash
+      run: |
+        [ -f data/tiktok_token.json ] || exit 0
+        rt=$(python3 -c 'import json; print(json.load(open("data/tiktok_token.json")).get("refresh_token") or "")')
+        [ -n "$rt" ] || exit 0
+        echo "::add-mask::$rt"
+        if [ "$rt" = "${TIKTOK_REFRESH_TOKEN:-}" ]; then
+          echo "TikTok login unchanged; the TIKTOK_REFRESH_TOKEN secret is current."
+        elif [ -z "${SECRETS_TOKEN:-}" ]; then
+          echo "::warning::The TikTok login is kept only in the Actions cache, which can be lost. Add the SECRETS_TOKEN secret (README: Keep the TikTok login) so it is also saved as a secret."
+        elif printf '%s' "$rt" | GH_TOKEN="$SECRETS_TOKEN" gh secret set TIKTOK_REFRESH_TOKEN -R "$GITHUB_REPOSITORY" >/dev/null; then
+          echo "Saved the new TikTok login in the TIKTOK_REFRESH_TOKEN secret."
+        else
+          echo "::warning::Could not update the TIKTOK_REFRESH_TOKEN secret. Check that SECRETS_TOKEN has Secrets: Read and write on this repo and has not expired."
+        fi
     - shell: bash
       run: |
         rm -rf autopost-state && mkdir -p autopost-state/output

@@ -2,7 +2,9 @@
 # 1) Run with the box empty: the log prints a TikTok link. Open it and approve.
 #    The browser then lands on a "can't reach localhost" page; copy that page's whole address.
 # 2) Run again and paste the address (or just the code) in the box.
-#    The token is saved encrypted for the "Quran auto-post" workflow. The code works once, within minutes.
+#    The token is saved encrypted in the Actions cache and, when the SECRETS_TOKEN secret is set,
+#    in the TIKTOK_REFRESH_TOKEN secret too, so it survives a lost cache. The code works once, within minutes.
+# Run it from main only: a run from another branch would replace main's saved state.
 name: TikTok login
 
 on:
@@ -23,11 +25,14 @@ concurrency:
 
 jobs:
   login:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
       TIKTOK_CLIENT_KEY: ${{ vars.TIKTOK_CLIENT_KEY || secrets.TIKTOK_CLIENT_KEY }}
       TIKTOK_CLIENT_SECRET: ${{ secrets.TIKTOK_CLIENT_SECRET }}
+      TIKTOK_REFRESH_TOKEN: ${{ secrets.TIKTOK_REFRESH_TOKEN }}
+      SECRETS_TOKEN: ${{ secrets.SECRETS_TOKEN }}
       STATE_KEY: ${{ secrets.AUTOPOST_STATE_KEY }}
       CODE: ${{ inputs.code }}
     steps:

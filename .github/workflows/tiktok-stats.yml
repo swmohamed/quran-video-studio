@@ -28,6 +28,7 @@ jobs:
       TIKTOK_CLIENT_KEY: ${{ vars.TIKTOK_CLIENT_KEY || secrets.TIKTOK_CLIENT_KEY }}
       TIKTOK_CLIENT_SECRET: ${{ secrets.TIKTOK_CLIENT_SECRET }}
       TIKTOK_REFRESH_TOKEN: ${{ secrets.TIKTOK_REFRESH_TOKEN }}
+      SECRETS_TOKEN: ${{ secrets.SECRETS_TOKEN }}             # lets state-save keep the TikTok login in that secret
       STATE_KEY: ${{ secrets.AUTOPOST_STATE_KEY }}
     steps:
       - uses: actions/checkout@v4

@@ -38,7 +38,10 @@ DEFAULTS: dict = {
     # Only use stock clips already in the video's shape and at least this big
     # (no wide clip cropped and enlarged). [] = any clip, as before.
     "minClipSize": [1080, 1920],
-    "caption": "سورة {surahAr} ({surahEn}) - الآيات {fromAyah}-{toAyah}\nبصوت القارئ {reciterAr}\n#quran #القرآن_الكريم #قرآن #تلاوة",
+    # Cut the quiet before the reciter's first word, so the voice starts with the
+    # first verse, which is on screen from frame 0. False = keep the head as recorded.
+    "trimLeadSilence": True,
+    "caption": "سورة {surahAr} ({surahEn}) - الآيات {fromAyah}-{toAyah}\nبصوت القارئ {reciterAr}\n#quran #القرآن_الكريم #قرآن #تلاوة #islamic_video #fyp",
     "mode": "approval",          # approval = Telegram Post/Skip first; auto = post straight away
     "approvalWaitMinutes": 200,  # how long one run waits for your answer (0 = just check; next run keeps waiting)
     "deleteAfterPost": False,
@@ -211,6 +214,8 @@ def render(req: RenderRequest, timeout_min: float = 45) -> tuple[Path, Path | No
             raise RuntimeError(f"Render took over {timeout_min:.0f} minutes; canceled. The next run retries.")
     if job.state != "succeeded":
         raise RuntimeError(f"Render {job.state}: {job.error}")
+    if job.result.get("leadTrimmed"):
+        log.info("Cut %.2fs of quiet before the first word.", job.result["leadTrimmed"])
     light = job.result.get("lightFilename")
     return ROOT / job.result["path"], (OUTPUT_DIR / light if light else None)
 
@@ -279,7 +284,8 @@ def make_video(state: dict, cfg: dict) -> dict:
     req = RenderRequest(surah=surah, fromAyah=a0, toAyah=a1, reciter=rec["id"],
                         translation=cfg["translation"], platform=cfg["platform"],
                         resolution=cfg["resolution"], quality=cfg["quality"], background=bg,
-                        withLight=cfg["mode"] == "approval", text=text_style(cfg))
+                        withLight=cfg["mode"] == "approval", text=text_style(cfg),
+                        trimLeadSilence=bool(cfg.get("trimLeadSilence", True)))
     t0 = time.time()
     log.info("Rendering the video; this usually takes several minutes.")
     path, preview = render(req, float(cfg.get("renderTimeoutMinutes", 45)))

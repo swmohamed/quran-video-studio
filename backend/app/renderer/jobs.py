@@ -338,6 +338,23 @@ def _run(job: Job) -> None:
                         duration=sp.duration, start=sp.start, end=sp.end)
                 for a, sp in zip(ayat, spans)
             ]
+        lead_trimmed = 0.0
+        if req.trimLeadSilence and combined_wav is not None and segments:
+            lead = raudio.lead_silence(combined_wav)
+            if lead > 0 and segments[0].end - lead > 0.5:
+                trimmed = tmp / "recitation_trimmed.wav"
+                raudio.trim_head(combined_wav, lead, trimmed)
+                combined_wav = trimmed
+                for i, s in enumerate(segments):
+                    s.start = 0.0 if i == 0 else s.start - lead
+                    s.end -= lead
+                    s.duration = s.end - s.start
+                    s.audio_path = trimmed
+                if audio_mode == "surah":
+                    surah_start_s += lead
+                lead_trimmed = lead
+                _update(job, "audio", "Preparing audio", 1.0,
+                        f"Cut {lead:.2f}s of quiet before the first word")
         total = total_duration(segments)
         if total <= 0:
             raise JobError("Measured audio duration is zero; cannot render.")
@@ -511,6 +528,7 @@ def _run(job: Job) -> None:
             "resolutionTier": req.resolution,
             "quality": req.quality,
             "fadeMs": req.fadeMs,
+            "leadTrimmed": lead_trimmed,
             "warnings": warnings,
             "audioMetrics": audio_metrics,
             "videoCodec": v.get("codec_name"),
