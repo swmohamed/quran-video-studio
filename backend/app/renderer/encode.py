@@ -41,6 +41,10 @@ QUALITY_TIERS = {
         # use. Four retains slow-preset efficiency while producing broadly
         # compatible level 4.0 FHD social uploads.
         "refs": 4,
+        # TikTok asks for 10-15 Mbps at 1080p30. CRF 16 on busy footage can go
+        # far past that, which buys nothing once the app re-encodes it.
+        "maxrate": "15M",
+        "bufsize": "30M",
     },
     "high": {"crf": 18, "preset": "medium", "audio_bitrate": "192k"},
     "small": {"crf": 24, "preset": "fast", "audio_bitrate": "128k"},
@@ -155,6 +159,8 @@ def build_args(
             "-keyint_min", str(tier["keyint_min"]),
             "-refs", str(tier["refs"]),
         ]
+    if "maxrate" in tier:
+        gop_args += ["-maxrate", tier["maxrate"], "-bufsize", tier["bufsize"]]
     args = [
         "-y", "-hide_banner", "-nostdin",
         *bg_args,

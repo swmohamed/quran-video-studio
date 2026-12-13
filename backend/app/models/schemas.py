@@ -22,6 +22,10 @@ class BackgroundSettings(BaseModel):
     contrast: int = Field(100, ge=20, le=200)
     saturation: int = Field(90, ge=0, le=200)
     blur: int = Field(0, ge=0, le=40)          # px radius
+    # Light noise removal (0 = off, 1-10). Grain and sensor noise are what an
+    # app's re-encode turns into blocks, above all in dark areas.
+    denoise: int = Field(0, ge=0, le=10)
+    sharpen: int = Field(0, ge=0, le=100)      # contrast-adaptive sharpening, percent
     darkOverlay: int = Field(42, ge=0, le=90)  # percent black overlay
     position: Position = "center"
     clips: list[BackgroundClip] = Field(default_factory=list)

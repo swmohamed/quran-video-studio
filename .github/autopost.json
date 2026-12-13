@@ -1,9 +1,9 @@
 {
   "mode": "auto",
-  "experiment": {"id": "look-1", "variants": [{"name": "current"}, {"name": "night", "background": "night", "config": {"platform": "tiktok-landscape", "minClipSize": [1920, 1080], "translation": "none", "introFadeMs": 1000, "style": {"header": false, "textPositionPct": 80, "arabicSize": 96, "darkOverlay": 10, "brightness": 100, "blur": 1}, "caption": "﴿ {opening} ﴾[ {surahPlain}: {ayahs}]\n#قران #{reciterTag} #quran_alkarim #قران_كريم #islamic_video"}}]},
+  "experiment": {"id": "look-1", "variants": [{"name": "current"}, {"name": "night", "background": "night", "config": {"platform": "tiktok-landscape", "minClipSize": [1920, 1080], "translation": "none", "introFadeMs": 1000, "style": {"header": false, "textPositionPct": 80, "arabicSize": 96, "darkOverlay": 10, "brightness": 100, "blur": 0}, "caption": "﴿ {opening} ﴾[ {surahPlain}: {ayahs}]\n#قران #{reciterTag} #quran_alkarim #قران_كريم #islamic_video"}}]},
   "approvalWaitMinutes": 20,
   "deleteAfterPost": true,
-  "style": {"textBox": false, "outline": true, "darkOverlay": 18, "brightness": 95, "blur": 2, "arabicFont": "notonaskh", "arabicSize": 76, "translationFont": "inter", "translationSize": 38, "translationLineHeight": 1.45, "translationColor": "#ffffff"},
+  "style": {"textBox": false, "outline": true, "darkOverlay": 18, "brightness": 95, "blur": 0, "denoise": 6, "sharpen": 15, "arabicFont": "notonaskh", "arabicSize": 76, "translationFont": "inter", "translationSize": 38, "translationLineHeight": 1.45, "translationColor": "#ffffff"},
   "reciters": ["alafasy", "abdulbasit", "husary", "minshawi", "muaiqly", "dosari", "ayyub", "qatami", "shuraim", "jaber", "banna"],
   "selection": "popular",
   "minRepeatDays": 30,

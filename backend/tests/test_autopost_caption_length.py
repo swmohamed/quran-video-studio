@@ -35,7 +35,7 @@ def test_caption_order_and_comment_rotates():
     c0 = run.build_caption(cfg, NAMES, 2, 255, 255, "آية الكرسي", [], 0)
     c1 = run.build_caption(cfg, NAMES, 2, 255, 255, "آية الكرسي", [], 1)
     lines = c0.split("\n")
-    assert lines[0] == run.opening(2, 255, 255)
+    assert lines[0] == run.caption_text(run.opening(2, 255, 255))
     assert lines[1] == "آية الكرسي"
     assert lines[2] == "سورة البقرة (Al-Baqara) - الآية 255"
     assert lines[4] == cfg["commentPrompts"][0]
