@@ -30,6 +30,10 @@ DEFAULTS: dict = {
     "passagesFile": "",          # empty = data/passages.json
     "minRepeatDays": 30,
     "passageMaxSeconds": 75,     # passages are sized for about 50 s; room for slower reciters
+    # Clip length: a passage longer than clipMaxSeconds is cut at the whole ayah that lands
+    # closest to clipTargetSeconds; the next time that passage comes up it carries on from
+    # there. A whole short surah, or a single long ayah, is never cut. 0 = off (whole passage).
+    "clipTargetSeconds": 20, "clipMaxSeconds": 30,
     "hijriOffsetDays": 0,        # set to 1 or -1 if Ramadan / Dhul Hijjah start a day off locally
     "start": {"surah": 1, "ayah": 1},
     "maxSeconds": 60, "maxAyahs": 10,
@@ -41,7 +45,14 @@ DEFAULTS: dict = {
     # Cut the quiet before the reciter's first word, so the voice starts with the
     # first verse, which is on screen from frame 0. False = keep the head as recorded.
     "trimLeadSilence": True,
-    "caption": "سورة {surahAr} ({surahEn}) - الآيات {fromAyah}-{toAyah}\nبصوت القارئ {reciterAr}\n#quran #القرآن_الكريم #قرآن #تلاوة #islamic_video #fyp",
+    # {opening} = the first words of the verse itself (videos whose caption opened with the
+    # verse got about four times the views); {comment} = one line from commentPrompts, in turn.
+    "caption": "{opening}\nسورة {surahAr} ({surahEn}) - الآيات {fromAyah}-{toAyah}\nبصوت القارئ {reciterAr}\n{comment}\n#quran #القرآن_الكريم #قرآن #تلاوة #islamic_video #fyp",
+    "openingMaxWords": 12,
+    "commentPrompts": ["اكتب في التعليقات: سبحان الله", "اكتب في التعليقات: الحمد لله",
+                       "اكتب في التعليقات: لا إله إلا الله", "اكتب في التعليقات: أستغفر الله",
+                       "اكتب في التعليقات: اللهم صل وسلم على نبينا محمد",
+                       "اكتب في التعليقات: اللهم اجعل القرآن ربيع قلوبنا"],
     "mode": "approval",          # approval = Telegram Post/Skip first; auto = post straight away
     "approvalWaitMinutes": 200,  # how long one run waits for your answer (0 = just check; next run keeps waiting)
     "deleteAfterPost": False,
@@ -102,15 +113,36 @@ def next_range(cursor: dict, cfg: dict, reciter: str) -> tuple[int, int, int, li
     return _fit(surah, ayah, end, reciter, float(cfg["maxSeconds"]))
 
 
-def _fit(surah: int, ayah: int, end: int, reciter: str, limit: float) -> tuple[int, int, int, list[tuple[int, float]]]:
-    """Ayat from ayah to end, cut at the last whole ayah that fits in limit seconds."""
+def _fit(surah: int, ayah: int, end: int, reciter: str, limit: float,
+         target: float = 0, cap: float = 0) -> tuple[int, int, int, list[tuple[int, float]]]:
+    """Ayat from ayah to end, cut at the last whole ayah that fits in limit seconds,
+    then (with a target) brought near target seconds by near_target."""
     picked, acc = [], 0.0
     for a, d in _ayah_durations(surah, ayah, end, reciter):
         if picked and acc + d > limit:
             break
         picked.append((a, d))
         acc += d
+    if target > 0:
+        picked = near_target(picked, target, cap)
     return surah, picked[0][0], picked[-1][0], picked
+
+
+def near_target(durs: list[tuple[int, float]], target: float, cap: float = 0) -> list[tuple[int, float]]:
+    """Keep the ayat as they are when they fit in cap seconds; otherwise cut at the whole
+    ayah whose end is closest to target (never past cap, and always at least one ayah)."""
+    cap = max(cap, target)
+    if sum(d for _, d in durs) <= cap:
+        return durs
+    best, best_gap, acc = 1, None, 0.0
+    for n, (_, d) in enumerate(durs, 1):
+        acc += d
+        if n > 1 and acc > cap:
+            break
+        gap = abs(acc - target)
+        if best_gap is None or gap < best_gap:
+            best, best_gap = n, gap
+    return durs[:best]
 
 
 def _advance(surah: int, last: int) -> dict:
@@ -125,11 +157,24 @@ def _passages_file(cfg: dict) -> Path:
 
 
 def next_passage(state: dict, cfg: dict, reciter: str) -> tuple[dict, tuple[int, int, int, list[tuple[int, float]]]]:
-    p = passlib.pick(passlib.load(_passages_file(cfg)), state.setdefault("passages", {}),
-                     dt.datetime.now(), cfg)
-    count = qsvc.get_surah(int(p["surah"]))["ayahCount"]
+    pst = state.setdefault("passages", {})
+    p = passlib.pick(passlib.load(_passages_file(cfg)), pst, dt.datetime.now(), cfg)
+    surah, count = int(p["surah"]), qsvc.get_surah(int(p["surah"]))["ayahCount"]
     end = min(count, int(p["to"]))
-    return p, _fit(int(p["surah"]), int(p["from"]), end, reciter, float(cfg["passageMaxSeconds"]))
+    # A passage cut short last time carries on from the ayah after the cut.
+    resume = pst.setdefault("resume", {})
+    start = int(resume.get(p["id"], p["from"]))
+    if not int(p["from"]) < start <= end:
+        start = int(p["from"])
+    whole_surah = int(p["from"]) == 1 and end == count
+    target = 0 if whole_surah else float(cfg.get("clipTargetSeconds") or 0)
+    fit = _fit(surah, start, end, reciter, float(cfg["passageMaxSeconds"]),
+               target, float(cfg.get("clipMaxSeconds") or 0))
+    if fit[2] < end:
+        resume[p["id"]] = fit[2] + 1
+    else:
+        resume.pop(p["id"], None)
+    return p, fit
 
 
 def build_background(surah: int, a0: int, a1: int, durs: list[tuple[int, float]],
@@ -269,6 +314,52 @@ def _finish(state: dict, job: dict, entry: dict, cfg: dict) -> None:
     _save_state(state)
 
 
+# Pause signs and section marks in the Uthmani text; a caption opening stops at one.
+PAUSE_MARKS = set("\u06d6\u06d7\u06d8\u06d9\u06da\u06db\u06dc\u06de\u06e9")
+
+
+def opening(surah: int, a0: int, a1: int, max_words: int = 12) -> str:
+    """The verse's own first words: the first ayah (plus the next if it is under 3 words,
+    like الٓمٓ), whole if it is at most two words over max_words; otherwise cut at the last
+    pause sign within max_words, or at max_words with …"""
+    words: list[str] = []
+    pauses: list[int] = []
+    for ayah in qsvc.get_ayat(surah, a0, a1):
+        if words:
+            pauses.append(len(words))  # an ayah end is a natural stop too
+        for tok in ayah["arabic"].split():
+            if all(ch in PAUSE_MARKS for ch in tok):
+                pauses.append(len(words))
+            else:
+                words.append(tok)
+        if len(words) >= 3:
+            break
+    if len(words) <= max_words + 2:
+        return " ".join(words)
+    stops = [n for n in pauses if 3 <= n <= max_words]
+    if stops:
+        return " ".join(words[:max(stops)])
+    return " ".join(words[:max_words]) + " …"
+
+
+def build_caption(cfg: dict, names: dict, surah: int, a0: int, a1: int, title: str = "",
+                  credits: list[str] | None = None, count: int = 0) -> str:
+    """Fill the caption template. count picks the comment line, so it changes every post."""
+    tpl = cfg["caption"]
+    prompts = [p for p in cfg.get("commentPrompts") or [] if p]
+    first = opening(surah, a0, a1, int(cfg.get("openingMaxWords", 12))) if "{opening}" in tpl else ""
+    if title and "{title}" not in tpl:
+        first = f"{first}\n{title}" if "{opening}" in tpl else title
+        if "{opening}" not in tpl:
+            tpl = "{opening}\n" + tpl
+    caption = tpl.format(**names, surah=surah, fromAyah=a0, toAyah=a1, title=title, opening=first,
+                         comment=prompts[count % len(prompts)] if prompts else "",
+                         credits=", ".join(dict.fromkeys(credits or [])))
+    if a0 == a1:
+        caption = caption.replace(f"الآيات {a0}-{a1}", f"الآية {a0}")
+    return "\n".join(line for line in caption.split("\n") if line.strip())
+
+
 def make_video(state: dict, cfg: dict) -> dict:
     rec = reciter_for_today(cfg)
     passage = None
@@ -277,8 +368,8 @@ def make_video(state: dict, cfg: dict) -> dict:
     else:
         passage, (surah, a0, a1, durs) = next_passage(state, cfg, rec["id"])
         if a1 < int(passage["to"]):
-            log.info("Passage %s is longer than %ss with this reciter; ending at ayah %s.",
-                     passage["id"], cfg["passageMaxSeconds"], a1)
+            log.info("Passage %s: ayat %s-%s now (%.0fs); next time it carries on from ayah %s.",
+                     passage["id"], a0, a1, sum(d for _, d in durs), a1 + 1)
     log.info("Next: surah %s ayat %s-%s, reciter %s", surah, a0, a1, rec["id"])
     bg, keys, credits = build_background(surah, a0, a1, durs, cfg, state["usedBackgrounds"])
     req = RenderRequest(surah=surah, fromAyah=a0, toAyah=a1, reciter=rec["id"],
@@ -293,13 +384,8 @@ def make_video(state: dict, cfg: dict) -> dict:
     meta = qsvc.get_surah(surah)
     names = {"surahAr": meta.get("arabicName", ""), "surahEn": meta.get("englishName", ""),
              "reciter": rec.get("name", rec["id"]), "reciterAr": rec.get("arabicName") or rec.get("name", rec["id"])}
-    title = (passage or {}).get("title", "")
-    caption = cfg["caption"].format(**names, surah=surah, fromAyah=a0, toAyah=a1, title=title,
-                                    credits=", ".join(dict.fromkeys(credits)))
-    if a0 == a1:
-        caption = caption.replace(f"الآيات {a0}-{a1}", f"الآية {a0}")
-    if title and "{title}" not in cfg["caption"]:
-        caption = f"{title}\n{caption}"
+    caption = build_caption(cfg, names, surah, a0, a1, (passage or {}).get("title", ""), credits,
+                            len(state.get("history", [])))
     job = {**names, "file": rel_to_root(path), "preview": rel_to_root(preview) if preview else None,
            "caption": caption,
            "surah": surah, "fromAyah": a0, "toAyah": a1, "reciter": rec["id"], "backgrounds": keys,
