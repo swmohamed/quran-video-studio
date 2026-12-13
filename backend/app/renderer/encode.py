@@ -80,6 +80,7 @@ def build_filter_complex(
     fade: float,
     overlay_scale: tuple[int, int] | None = None,
     output_format: str = "yuv420p",
+    intro_fade: float = 0.0,
 ) -> str:
     """overlay_scale: when text layers were rendered supersampled,
     they are lanczos-downscaled here once. Composition stays full-chroma
@@ -115,6 +116,10 @@ def build_filter_complex(
             f"format=gbrp:alpha=straight[v{i}]"
         )
         prev = f"v{i}"
+    if intro_fade > 0:
+        # Open on black and fade the whole picture (footage and verse) in.
+        parts.append(f"[{prev}]fade=t=in:st=0:d={intro_fade:.3f}[intro]")
+        prev = "intro"
     # One chroma downsample, after every overlay — never before text.
     # Explicit full-RGB → limited bt709 so cream verse ink is not crushed
     # by an implicit range guess.
@@ -139,8 +144,9 @@ def build_args(
     quality: str = "high",
     overlay_scale: tuple[int, int] | None = None,
     fade: float = DEFAULT_TEXT_FADE,
+    intro_fade: float = 0.0,
 ) -> list[str]:
-    filter_complex = build_filter_complex(bg_filter, segments, fade, overlay_scale)
+    filter_complex = build_filter_complex(bg_filter, segments, fade, overlay_scale, intro_fade=intro_fade)
     tier = QUALITY_TIERS.get(quality, QUALITY_TIERS["high"])
     gop_args: list[str] = []
     if "gop" in tier:
@@ -196,8 +202,10 @@ def run_encode(
     overlay_scale: tuple[int, int] | None = None,
     fade: float = DEFAULT_TEXT_FADE,
     timeout: float | None = None,
+    intro_fade: float = 0.0,
 ) -> None:
-    args = build_args(bg_filter, bg_args, audio_path, persistent_png, segments, total, out_path, quality, overlay_scale, fade)
+    args = build_args(bg_filter, bg_args, audio_path, persistent_png, segments, total, out_path, quality,
+                      overlay_scale, fade, intro_fade=intro_fade)
     try:
         ffmpeg = tools.ffmpeg
     except FFmpegNotFound as exc:
