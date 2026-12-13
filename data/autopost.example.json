@@ -14,7 +14,10 @@
   "quality": "social",
   "useAiVisuals": false,
   "fallbackBackground": "night-sky",
-  "caption": "سورة {surahAr} ({surahEn}) - الآيات {fromAyah}-{toAyah}\nبصوت القارئ {reciterAr}\n#quran #القرآن_الكريم #قرآن #تلاوة #islamic_video #fyp",
+  "clipTargetSeconds": 20,
+  "clipMaxSeconds": 30,
+  "caption": "{opening}\nسورة {surahAr} ({surahEn}) - الآيات {fromAyah}-{toAyah}\nبصوت القارئ {reciterAr}\n{comment}\n#quran #القرآن_الكريم #قرآن #تلاوة #islamic_video #fyp",
+  "commentPrompts": ["اكتب في التعليقات: سبحان الله", "اكتب في التعليقات: الحمد لله", "اكتب في التعليقات: لا إله إلا الله", "اكتب في التعليقات: أستغفر الله", "اكتب في التعليقات: اللهم صل وسلم على نبينا محمد", "اكتب في التعليقات: اللهم اجعل القرآن ربيع قلوبنا"],
   "tiktok": {
     "mode": "direct",
     "privacy": "SELF_ONLY",

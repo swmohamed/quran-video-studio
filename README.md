@@ -189,7 +189,12 @@ Each run:
    the late slot (22:00), fasting verses in Ramadan and Hajj verses on 1–13 Dhul
    Hijjah (Hijri dates computed offline; `hijriOffsetDays` corrects a one-day
    difference). Edit `data/passages.json` to add or remove passages; a line's
-   optional `title` becomes the first line of the caption.
+   optional `title` goes in the caption under the verse's opening words.
+   **Clip length:** a passage longer than `clipMaxSeconds` (30) is cut at the
+   whole ayah that ends closest to `clipTargetSeconds` (20); the next time that
+   passage comes up it carries on from the ayah after the cut. A passage that is
+   a whole surah, or a single long ayah like Ayat al-Kursi, is never cut. Set
+   `"clipTargetSeconds": 0` to post whole passages as before.
    `"selection": "order"` instead takes the next ayat in order from `start`
    (up to `maxSeconds` of recitation / `maxAyahs`, never across a surah end).
    Progress is kept in `data/autopost_state.json`, so nothing repeats.
@@ -219,7 +224,10 @@ Each run:
    processing), or the error if it failed (a failed video is posted again by the next run). A video
    that was waiting for approval when you switch to auto is posted by the next
    run, unless you pressed Skip on it. Either way the TikTok caption names the
-   surah, ayat and reciter (`caption` template).
+   surah, ayat and reciter (`caption` template). In the template, `{opening}` is
+   the verse's own first words (the first ayah, cut at a pause sign within
+   `openingMaxWords`, 12), and `{comment}` is one line from `commentPrompts`
+   (e.g. "اكتب في التعليقات: سبحان الله"), a different one each post.
 
 ### Setup
 
