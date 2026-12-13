@@ -79,6 +79,13 @@ def background_filter(
             f"bb={0.072 + 0.928 * sat:.6f}"
         )
 
+    # Denoise before any blur or sharpen: flat, noise-free areas survive a
+    # platform re-encode without breaking into blocks, and sharpening noise
+    # would only make it worse.
+    if bg.denoise > 0:
+        d = float(bg.denoise)
+        chain.append(f"hqdn3d={d:.2f}:{d * 0.75:.2f}:{d * 1.5:.2f}:{d * 1.1:.2f}")
+
     if bg.blur > 0:
         r = max(1, min(40, bg.blur))
         # Both CSS blur(<length>) and FFmpeg gblur's sigma are the Gaussian
@@ -86,6 +93,11 @@ def background_filter(
         # platform's base-canvas pixels, so scale it with the output tier.
         sigma = r * max(0.01, float(blur_scale))
         chain.append(f"gblur=sigma={sigma:.2f}")
+
+    # Contrast-adaptive sharpening restores edge detail lost in scaling
+    # without the halos of an unsharp mask.
+    if bg.sharpen > 0:
+        chain.append(f"cas=strength={min(100, bg.sharpen) / 100.0:.2f}")
 
     # Preview applies this as a separate layer after the image filters.
     # Drawing in RGB blends toward true black without shifting chroma.

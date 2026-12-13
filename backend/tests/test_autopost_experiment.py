@@ -79,7 +79,7 @@ def test_night_caption_and_plain_names(monkeypatch):
              "surahPlain": "الفرقان", "reciterTag": "ياسر_الدوسري"}
     monkeypatch.setattr(run, "opening", lambda *a, **k: "وَكَانَ ٱللَّهُ غَفُورٗا رَّحِيمٗا")
     cap = run.build_caption(night, names, 25, 70, 70)
-    assert cap == ("﴿ وَكَانَ ٱللَّهُ غَفُورٗا رَّحِيمٗا ﴾[ الفرقان: 70]\n"
+    assert cap == ("﴿ وَكَانَ اللَّهُ غَفُورٗا رَّحِيمٗا ﴾[ الفرقان: 70]\n"
                    "#قران #ياسر_الدوسري #quran_alkarim #قران_كريم #islamic_video")
     assert "[ الفرقان: 70-72]" in run.build_caption(night, names, 25, 70, 72)
     assert night["platform"] == "tiktok-landscape" and night["translation"] == "none" and night["introFadeMs"] == 1000
@@ -138,3 +138,9 @@ def test_stats_reads_state_history():
         {"experiment": "e", "variant": "b", "status": "SKIPPED"},
         {"status": "PUBLISHED"}]}))
     assert [p["variant"] for p in stats._posts()] == ["a"]
+
+
+def test_caption_text_drops_signs_tiktok_cannot_show():
+    # The low meem after tanween showed as empty boxes in a TikTok caption.
+    assert run.caption_text("إِنَّ يَوْمَ ٱلْفَصْلِ كَانَ مِيقَٰتًۭا") == "إِنَّ يَوْمَ الْفَصْلِ كَانَ مِيقَٰتًا"
+    assert run.caption_text("هُوَ جُندٌۭ لَّكُمْ ۚ يَنصُرُكُم") == "هُوَ جُندٌ لَّكُمْ يَنصُرُكُم"

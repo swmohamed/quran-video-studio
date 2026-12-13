@@ -84,7 +84,7 @@ def test_build_background_uses_strict_and_blur(monkeypatch):
     monkeypatch.setattr(run, "_fallback_id", lambda wanted: "night-sky")
     bg, keys, _ = run.build_background(1, 1, 1, [(1, 5.0)], _cfg(), [])
     assert seen["strict"] == (1080, 1920)
-    assert bg.blur == 2
+    assert bg.blur == 0 and bg.denoise == 6 and bg.sharpen == 15
     assert keys == ["pexels:7"]
 
 
@@ -102,3 +102,17 @@ def test_build_background_both_off(monkeypatch):
     bg, _, _ = run.build_background(1, 1, 1, [(1, 5.0)], cfg, [])
     assert seen["strict"] is None
     assert bg.blur == 0
+
+
+def test_denoise_and_sharpen_in_background_filter():
+    from app.models.schemas import BackgroundSettings
+    from app.renderer.background import background_filter
+    f = background_filter(BackgroundSettings(denoise=3, sharpen=40, blur=0, darkOverlay=18), 1080, 1920)
+    assert "hqdn3d=3.00:2.25:4.50:3.30" in f and "cas=strength=0.40" in f and "gblur" not in f
+    assert f.index("hqdn3d") < f.index("cas") < f.index("drawbox")
+    assert "hqdn3d" not in background_filter(BackgroundSettings(), 1080, 1920)
+
+
+def test_social_tier_caps_bitrate():
+    from app.renderer import encode
+    assert encode.QUALITY_TIERS["social"]["maxrate"] == "15M"

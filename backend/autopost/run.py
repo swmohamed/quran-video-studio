@@ -76,10 +76,11 @@ DEFAULTS: dict = {
     # outline keeps it readable. darkOverlay/brightness lightly tone the footage.
     # Noto Naskh places the harakat correctly; the bundled Amiri 1.002 shifts them
     # onto the wrong letters. Inter keeps the English clean on a phone.
-    # blur: a light Gaussian blur on the footage (px). Fine detail like grass or
-    # reeds is what TikTok's re-encode smears most; a soft background survives it
-    # and the verses stay sharp. 0 = off.
-    "style": {"textBox": False, "outline": True, "darkOverlay": 18, "brightness": 95, "blur": 2,
+    # blur: a Gaussian blur on the footage (px), 0 = off. It made the picture soft,
+    # so the footage is now cleaned instead: denoise (1-10) takes out the grain that
+    # TikTok's re-encode turns into blocks, then sharpen (0-100) brings the edges back.
+    "style": {"textBox": False, "outline": True, "darkOverlay": 18, "brightness": 95, "blur": 0,
+              "denoise": 6, "sharpen": 15,
               "arabicFont": "notonaskh", "arabicSize": 76,
               "translationFont": "inter", "translationSize": 38, "translationLineHeight": 1.45,
               "translationColor": "#ffffff"},
@@ -227,7 +228,8 @@ def build_background(surah: int, a0: int, a1: int, durs: list[tuple[int, float]]
     st = cfg["style"]
     bg = BackgroundSettings(id=_fallback_id(cfg["fallbackBackground"]), clips=clips, crossfade=True,
                             darkOverlay=int(st["darkOverlay"]), brightness=int(st["brightness"]),
-                            blur=int(st.get("blur", 0)))
+                            blur=int(st.get("blur", 0)), denoise=int(st.get("denoise", 0)),
+                            sharpen=int(st.get("sharpen", 0)))
     return bg, keys, credits
 
 
@@ -270,7 +272,8 @@ def night_background(total: float, cfg: dict, used: list[str]) -> tuple[Backgrou
             st = cfg["style"]
             bg = BackgroundSettings(id=_fallback_id(cfg["fallbackBackground"]), clips=[clip], crossfade=True,
                                     darkOverlay=int(st["darkOverlay"]), brightness=int(st["brightness"]),
-                                    blur=int(st.get("blur", 0)))
+                                    blur=int(st.get("blur", 0)), denoise=int(st.get("denoise", 0)),
+                            sharpen=int(st.get("sharpen", 0)))
             return bg, [f"{item['provider']}:{item['id']}"], [f"{item['provider'].capitalize()} / {item.get('author') or 'unknown'}"]
     return None
 
@@ -434,12 +437,23 @@ def opening(surah: int, a0: int, a1: int, max_words: int = 12) -> str:
     return " ".join(words[:max_words]) + " …"
 
 
+# Small Quranic signs (stop marks, small high/low letters like the low meem in مِيقَٰتًۭا)
+# that TikTok's caption font shows as empty boxes. The harakat stay.
+_CAPTION_DROP = {chr(c) for c in range(0x06D6, 0x06EE)}
+
+
+def caption_text(text: str) -> str:
+    """Verse text a TikTok caption can show: ٱ becomes ا and the small signs go."""
+    out = "".join(ch for ch in text.replace("\u0671", "\u0627") if ch not in _CAPTION_DROP)
+    return " ".join(out.split())
+
+
 def build_caption(cfg: dict, names: dict, surah: int, a0: int, a1: int, title: str = "",
                   credits: list[str] | None = None, count: int = 0) -> str:
     """Fill the caption template. count picks the comment line, so it changes every post."""
     tpl = cfg["caption"]
     prompts = [p for p in cfg.get("commentPrompts") or [] if p]
-    first = opening(surah, a0, a1, int(cfg.get("openingMaxWords", 12))) if "{opening}" in tpl else ""
+    first = caption_text(opening(surah, a0, a1, int(cfg.get("openingMaxWords", 12)))) if "{opening}" in tpl else ""
     if title and "{title}" not in tpl:
         first = f"{first}\n{title}" if "{opening}" in tpl else title
         if "{opening}" not in tpl:
