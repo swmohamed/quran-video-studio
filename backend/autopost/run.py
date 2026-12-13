@@ -53,6 +53,22 @@ DEFAULTS: dict = {
                        "اكتب في التعليقات: لا إله إلا الله", "اكتب في التعليقات: أستغفر الله",
                        "اكتب في التعليقات: اللهم صل وسلم على نبينا محمد",
                        "اكتب في التعليقات: اللهم اجعل القرآن ربيع قلوبنا"],
+    # A/B test: posts take turns through the variants (A, B, A, B ...); a variant changes
+    # only what it lists. Every post records its variant in the state history, and the
+    # daily stats file compares the variants. None = no test, every post looks the same.
+    # A variant can set "background": "night" (dark night street footage, see nightQueries)
+    # and "config": {...}, any of the settings here for that variant's videos only
+    # ("style" is merged key by key). Example:
+    # {"id": "look-1", "variants": [{"name": "current"},
+    #   {"name": "night", "background": "night",
+    #    "config": {"platform": "tiktok-landscape", "translation": "none", "introFadeMs": 1000}}]}
+    "experiment": None,
+    # Stock searches for "background": "night", tried in turn (one wide clip per video).
+    "nightQueries": ["snowy city street at night", "walking city street at night",
+                     "rainy street at night", "quiet street night lights", "snow falling street night",
+                     "night city walk"],
+    # Open on a black screen and fade the picture in over this many ms (0 = off).
+    "introFadeMs": 0,
     "mode": "approval",          # approval = Telegram Post/Skip first; auto = post straight away
     "approvalWaitMinutes": 200,  # how long one run waits for your answer (0 = just check; next run keeps waiting)
     "deleteAfterPost": False,
@@ -215,6 +231,71 @@ def build_background(surah: int, a0: int, a1: int, durs: list[tuple[int, float]]
     return bg, keys, credits
 
 
+def _pick_night(items: list[dict], need: float, min_size: list, used: set[str]) -> dict | None:
+    """The best unused wide clip: big enough first, then long enough to cover the video."""
+    mw, mh = (sorted(int(x) for x in min_size)[::-1] + [0, 0])[:2] if min_size else (0, 0)
+    fresh = [i for i in items if f"{i['provider']}:{i['id']}" not in used
+             and int(i.get("width") or 0) > int(i.get("height") or 0)]
+    if not fresh:
+        return None
+    big = [i for i in fresh if int(i["width"]) >= mw and int(i["height"]) >= mh] or fresh
+    return max(big, key=lambda i: (float(i.get("duration") or 0) >= need, -abs(float(i.get("duration") or 0) - need)))
+
+
+def night_background(total: float, cfg: dict, used: list[str]) -> tuple[BackgroundSettings, list[str], list[str]] | None:
+    """One wide night-street stock clip for the whole video (the look of the big Quran
+    accounts). The query turns over every post. None if no clip was found."""
+    queries = [q for q in cfg.get("nightQueries") or [] if q]
+    if not queries:
+        return None
+    seen = set(used)
+    start = len(used)
+    for n in range(len(queries)):
+        q = queries[(start + n) % len(queries)]
+        for provider in ("pexels", "pixabay"):
+            try:
+                items = stocksvc.search(provider, q, "landscape", "video", audio_duration=total)
+            except Exception as exc:  # no key for this provider / network
+                log.info("Night clip search %s %r: %s", provider, q, exc)
+                continue
+            item = _pick_night(items, total, cfg.get("minClipSize") or [], seen)
+            if not item:
+                continue
+            entry = stocksvc.download(item["provider"], item["id"], item["url"], "video", item.get("name"))
+            src = float(entry.get("duration") or 0)
+            clip = BackgroundClip(id="night", sourceId=entry["id"], trimStart=0,
+                                  trimEnd=round(min(src, total + 0.5), 2) if src else 0)
+            log.info("Night clip %s:%s %sx%s %ss (%r)", item["provider"], item["id"],
+                     item.get("width"), item.get("height"), item.get("duration"), q)
+            st = cfg["style"]
+            bg = BackgroundSettings(id=_fallback_id(cfg["fallbackBackground"]), clips=[clip], crossfade=True,
+                                    darkOverlay=int(st["darkOverlay"]), brightness=int(st["brightness"]),
+                                    blur=int(st.get("blur", 0)))
+            return bg, [f"{item['provider']}:{item['id']}"], [f"{item['provider'].capitalize()} / {item.get('author') or 'unknown'}"]
+    return None
+
+
+def pick_variant(state: dict, cfg: dict) -> dict | None:
+    """The next variant of the running test, by turns over the posts already made in it."""
+    exp = cfg.get("experiment") or {}
+    variants = [v for v in exp.get("variants") or [] if v.get("name")]
+    if not exp.get("id") or not variants:
+        return None
+    done = sum(1 for h in state.get("history", [])
+               if h.get("experiment") == exp["id"] and h.get("status") != "SKIPPED")
+    return {**variants[done % len(variants)], "experiment": exp["id"]}
+
+
+def variant_config(cfg: dict, variant: dict | None) -> dict:
+    """The settings for this video: the variant's "config" over the usual ones."""
+    over = (variant or {}).get("config") or {}
+    if not over:
+        return cfg
+    out = {**cfg, **over}
+    out["style"] = {**cfg["style"], **(over.get("style") or {})}
+    return out
+
+
 def _fallback_id(wanted: str) -> str:
     """Use the configured background if it exists, else a plain dark gradient made once."""
     from PIL import Image
@@ -241,6 +322,16 @@ def text_style(cfg: dict) -> TextSettings:
     ts.translation.font, ts.translation.size = st["translationFont"], int(st["translationSize"])
     ts.translation.lineHeight = float(st["translationLineHeight"])
     ts.translation.color = st["translationColor"]
+    # Optional placement: textPositionPct = vertical centre of the verse (20-80 % of the
+    # height), arabicOffsetY = a further nudge (% of the height); header = surah name on top.
+    if "textPositionPct" in st:
+        ts.card.positionPct = int(st["textPositionPct"])
+    if "arabicOffsetY" in st:
+        ts.arabic.offsetY = float(st["arabicOffsetY"])
+    if "header" in st:
+        ts.header.show = bool(st["header"])
+    if "arabicColor" in st:
+        ts.arabic.color = st["arabicColor"]
     return ts
 
 
@@ -302,7 +393,8 @@ def _approve(job: dict, state: dict, cfg: dict) -> str | None:
 
 def _finish(state: dict, job: dict, entry: dict, cfg: dict) -> None:
     state["history"] = (state["history"] + [{
-        **{k: job[k] for k in ("surah", "fromAyah", "toAyah", "reciter")}, **entry,
+        **{k: job[k] for k in ("surah", "fromAyah", "toAyah", "reciter")},
+        **{k: job[k] for k in ("experiment", "variant") if job.get(k)}, **entry,
         "at": dt.datetime.now().isoformat(timespec="seconds")}])[-500:]
     state["cursor"], state["pending"] = job["next"], None
     if cfg.get("deleteAfterPost"):
@@ -353,11 +445,20 @@ def build_caption(cfg: dict, names: dict, surah: int, a0: int, a1: int, title: s
         if "{opening}" not in tpl:
             tpl = "{opening}\n" + tpl
     caption = tpl.format(**names, surah=surah, fromAyah=a0, toAyah=a1, title=title, opening=first,
+                         ayahs=str(a0) if a0 == a1 else f"{a0}-{a1}",
                          comment=prompts[count % len(prompts)] if prompts else "",
                          credits=", ".join(dict.fromkeys(credits or [])))
     if a0 == a1:
         caption = caption.replace(f"الآيات {a0}-{a1}", f"الآية {a0}")
     return "\n".join(line for line in caption.split("\n") if line.strip())
+
+
+# Harakat and Quranic marks, dropped from names used in captions and hashtags.
+_MARKS = {chr(c) for c in [*range(0x064B, 0x0660), 0x0670, *range(0x06D6, 0x06EE)]}
+
+
+def plain(text: str) -> str:
+    return "".join(ch for ch in text if ch not in _MARKS).strip()
 
 
 def make_video(state: dict, cfg: dict) -> dict:
@@ -371,12 +472,22 @@ def make_video(state: dict, cfg: dict) -> dict:
             log.info("Passage %s: ayat %s-%s now (%.0fs); next time it carries on from ayah %s.",
                      passage["id"], a0, a1, sum(d for _, d in durs), a1 + 1)
     log.info("Next: surah %s ayat %s-%s, reciter %s", surah, a0, a1, rec["id"])
-    bg, keys, credits = build_background(surah, a0, a1, durs, cfg, state["usedBackgrounds"])
+    variant = pick_variant(state, cfg)
+    if variant:
+        log.info("Test %s: this video is variant %s.", variant["experiment"], variant["name"])
+    cfg = variant_config(cfg, variant)
+    found = None
+    if variant and variant.get("background") == "night":
+        found = night_background(sum(d for _, d in durs), cfg, state["usedBackgrounds"])
+        if not found:
+            log.warning("No night clip found; using the usual matched clips for this video.")
+    bg, keys, credits = found or build_background(surah, a0, a1, durs, cfg, state["usedBackgrounds"])
     req = RenderRequest(surah=surah, fromAyah=a0, toAyah=a1, reciter=rec["id"],
                         translation=cfg["translation"], platform=cfg["platform"],
                         resolution=cfg["resolution"], quality=cfg["quality"], background=bg,
                         withLight=cfg["mode"] == "approval", text=text_style(cfg),
-                        trimLeadSilence=bool(cfg.get("trimLeadSilence", True)))
+                        trimLeadSilence=bool(cfg.get("trimLeadSilence", True)),
+                        introFadeMs=int(cfg.get("introFadeMs", 0)))
     t0 = time.time()
     log.info("Rendering the video; this usually takes several minutes.")
     path, preview = render(req, float(cfg.get("renderTimeoutMinutes", 45)))
@@ -384,12 +495,15 @@ def make_video(state: dict, cfg: dict) -> dict:
     meta = qsvc.get_surah(surah)
     names = {"surahAr": meta.get("arabicName", ""), "surahEn": meta.get("englishName", ""),
              "reciter": rec.get("name", rec["id"]), "reciterAr": rec.get("arabicName") or rec.get("name", rec["id"])}
+    names["surahPlain"] = plain(names["surahAr"])
+    names["reciterTag"] = plain(names["reciterAr"]).replace(" ", "_")
     caption = build_caption(cfg, names, surah, a0, a1, (passage or {}).get("title", ""), credits,
                             len(state.get("history", [])))
     job = {**names, "file": rel_to_root(path), "preview": rel_to_root(preview) if preview else None,
            "caption": caption,
            "surah": surah, "fromAyah": a0, "toAyah": a1, "reciter": rec["id"], "backgrounds": keys,
            "passage": passage["id"] if passage else None,
+           **({"experiment": variant["experiment"], "variant": variant["name"]} if variant else {}),
            "next": _advance(surah, a1) if passage is None else state["cursor"]}
     state["pending"] = job
     state["usedBackgrounds"] = (state["usedBackgrounds"] + keys)[-200:]
@@ -454,6 +568,8 @@ def handle(job: dict, state: dict, cfg: dict) -> str:
     entry = _post(job, cfg)
     _finish(state, job, entry, cfg)
     what = f"سورة {job['surahAr']} {job['fromAyah']}-{job['toAyah']} بصوت {job.get('reciterAr', '')}"
+    if job.get("variant"):
+        what += f" (شكل الاختبار: {job['variant']})"
     if entry.get("error"):  # accepted by Zernio, then refused by TikTok; not retried (it would duplicate)
         _notify(f"⚠️ TikTok رفض {what}: {entry['error']}")
     elif entry.get("url"):
