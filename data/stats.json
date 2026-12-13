@@ -1,24 +1,46 @@
 {
  "latest": {
   "date": "2026-12-13",
-  "taken_at": "2026-12-13T06:00:26+00:00",
+  "taken_at": "2026-12-13T20:39:12+00:00",
   "user": {
    "follower_count": 35,
    "following_count": 7,
-   "likes_count": 5906,
+   "likes_count": 5989,
    "open_id": "-000u9Xk9jdraMfc1Jph-4qu4Q5v80LAkK2V",
-   "video_count": 54,
+   "video_count": 56,
    "display_name": "SwMohamed"
   },
   "videos": [
+   {
+    "id": "7718883287241936129",
+    "title": "أَمَّنْ هَٰذَا ٱلَّذِى هُوَ جُندٌۭ لَّكُمْ يَنصُرُكُم مِّن دُونِ ٱلرَّحْمَٰنِ سورة المُلۡكِ (Al-Mulk) - الآيات 20-21 بصوت القارئ ماهر المعيقلي اكتب في التعليقات: سبحان الله #quran #القرآن_الكريم #قرآن #تلاوة #islamic_video #fyp",
+    "create_time": 1797192571,
+    "duration": 20,
+    "url": "https://www.tiktok.com/@swmohamed/video/7718883287241936129?utm_campaign=tt4d_open_api&utm_source=sbaw6mhw9jyr0dvbkm",
+    "view_count": 65,
+    "like_count": 33,
+    "comment_count": 0,
+    "share_count": 0
+   },
+   {
+    "id": "7718837219246591238",
+    "title": "أَلَمْ تَرَ كَيْفَ فَعَلَ رَبُّكَ بِأَصْحَٰبِ ٱلْفِيلِ سورة الفِيلِ (Al-Fil) - الآيات 1-5 بصوت القارئ ماهر المعيقلي اكتب في التعليقات: اللهم اجعل القرآن ربيع قلوبنا #quran #القرآن_الكريم #قرآن #تلاوة #islamic_video #fyp",
+    "create_time": 1797181801,
+    "duration": 23,
+    "url": "https://www.tiktok.com/@swmohamed/video/7718837219246591238?utm_campaign=tt4d_open_api&utm_source=sbaw6mhw9jyr0dvbkm",
+    "view_count": 107,
+    "like_count": 46,
+    "comment_count": 0,
+    "share_count": 1
+   },
    {
     "id": "7718636477407612167",
     "title": "سورة الشَّرۡحِ (Ash-Sharh) - الآيات 1-8 بصوت القارئ ماهر المعيقلي #quran #القرآن_الكريم #قرآن #تلاوة #islamic_video #fyp",
     "create_time": 1797135107,
     "duration": 24,
     "url": "https://www.tiktok.com/@swmohamed/video/7718636477407612167?utm_campaign=tt4d_open_api&utm_source=sbaw6mhw9jyr0dvbkm",
-    "view_count": 82,
-    "like_count": 21,
+    "view_count": 103,
+    "like_count": 25,
     "comment_count": 0,
     "share_count": 0
    },
@@ -28,7 +50,7 @@
     "create_time": 1797106419,
     "duration": 60,
     "url": "https://www.tiktok.com/@swmohamed/video/7718513313411288341?utm_campaign=tt4d_open_api&utm_source=sbaw6mhw9jyr0dvbkm",
-    "view_count": 110,
+    "view_count": 112,
     "like_count": 30,
     "comment_count": 0,
     "share_count": 2
@@ -39,8 +61,8 @@
     "create_time": 1797095629,
     "duration": 42,
     "url": "https://www.tiktok.com/@swmohamed/video/7718466959884438804?utm_campaign=tt4d_open_api&utm_source=sbaw6mhw9jyr0dvbkm",
-    "view_count": 112,
-    "like_count": 35,
+    "view_count": 114,
+    "like_count": 36,
     "comment_count": 0,
     "share_count": 0
    },
@@ -50,7 +72,7 @@
     "create_time": 1797052227,
     "duration": 42,
     "url": "https://www.tiktok.com/@swmohamed/video/7718280476686961927?utm_campaign=tt4d_open_api&utm_source=sbaw6mhw9jyr0dvbkm",
-    "view_count": 122,
+    "view_count": 124,
     "like_count": 44,
     "comment_count": 0,
     "share_count": 0
@@ -72,7 +94,7 @@
     "create_time": 1797028700,
     "duration": 23,
     "url": "https://www.tiktok.com/@swmohamed/video/7718179461929159954?utm_campaign=tt4d_open_api&utm_source=sbaw6mhw9jyr0dvbkm",
-    "view_count": 128,
+    "view_count": 129,
     "like_count": 58,
     "comment_count": 0,
     "share_count": 1
@@ -83,7 +105,7 @@
     "create_time": 1797028278,
     "duration": 40,
     "url": "https://www.tiktok.com/@swmohamed/video/7718177615147715848?utm_campaign=tt4d_open_api&utm_source=sbaw6mhw9jyr0dvbkm",
-    "view_count": 123,
+    "view_count": 124,
     "like_count": 56,
     "comment_count": 0,
     "share_count": 1
@@ -578,7 +600,7 @@
     "create_time": 1788377641,
     "duration": 102,
     "url": "https://www.tiktok.com/@swmohamed/video/7681023447618571541?utm_campaign=tt4d_open_api&utm_source=sbaw6mhw9jyr0dvbkm",
-    "view_count": 1149,
+    "view_count": 1154,
     "like_count": 165,
     "comment_count": 4,
     "share_count": 0
@@ -612,23 +634,41 @@
    "user": {
     "follower_count": 0,
     "following_count": 0,
-    "likes_count": 39,
-    "video_count": 1
+    "likes_count": 122,
+    "video_count": 3
    },
    "videos": [
+    {
+     "id": "7718883287241936129",
+     "title": "أَمَّنْ هَٰذَا ٱلَّذِى هُوَ جُندٌۭ لَّكُمْ يَنصُرُكُم مِّن دُونِ ٱلرَّحْمَٰنِ سورة المُلۡكِ (Al-Mulk) - الآيات 20-21 بصوت القارئ ماهر المعيقلي اكتب في التعليقات: سبحان الله #quran #القرآن_الكريم #قرآن #تلاوة #islamic_video #fyp",
+     "new": true,
+     "view_count": 65,
+     "like_count": 33,
+     "comment_count": 0,
+     "share_count": 0
+    },
+    {
+     "id": "7718837219246591238",
+     "title": "أَلَمْ تَرَ كَيْفَ فَعَلَ رَبُّكَ بِأَصْحَٰبِ ٱلْفِيلِ سورة الفِيلِ (Al-Fil) - الآيات 1-5 بصوت القارئ ماهر المعيقلي اكتب في التعليقات: اللهم اجعل القرآن ربيع قلوبنا #quran #القرآن_الكريم #قرآن #تلاوة #islamic_video #fyp",
+     "new": true,
+     "view_count": 107,
+     "like_count": 46,
+     "comment_count": 0,
+     "share_count": 1
+    },
     {
      "id": "7718636477407612167",
      "title": "سورة الشَّرۡحِ (Ash-Sharh) - الآيات 1-8 بصوت القارئ ماهر المعيقلي #quran #القرآن_الكريم #قرآن #تلاوة #islamic_video #fyp",
      "new": true,
-     "view_count": 82,
-     "like_count": 21,
+     "view_count": 103,
+     "like_count": 25,
      "comment_count": 0,
      "share_count": 0
     },
     {
      "id": "7718513313411288341",
      "title": "خواتيم سورة البقرة سورة البَقَرَةِ (Al-Baqara) - الآية 286 بصوت القارئ محمد صديق المنشاوي #quran #القرآن_الكريم #قرآن #تلاوة",
-     "view_count": 56,
+     "view_count": 58,
      "like_count": 17,
      "comment_count": 0,
      "share_count": 2
@@ -636,15 +676,15 @@
     {
      "id": "7718466959884438804",
      "title": "سورة مَرۡيَمَ (Maryam) - الآيات 23-25 بصوت القارئ محمد صديق المنشاوي #quran #القرآن_الكريم #قرآن #تلاوة",
-     "view_count": 2,
-     "like_count": 0,
+     "view_count": 4,
+     "like_count": 1,
      "comment_count": 0,
      "share_count": 0
     },
     {
      "id": "7718280476686961927",
      "title": "سورة البَلَدِ (Al-Balad) - الآيات 16-20 بصوت القارئ محمد صديق المنشاوي #quran #القرآن_الكريم #قرآن #تلاوة",
-     "view_count": 1,
+     "view_count": 3,
      "like_count": 0,
      "comment_count": 0,
      "share_count": 0
@@ -652,7 +692,7 @@
     {
      "id": "7718179461929159954",
      "title": "سورة المُزَّمِّلِ (Al-Muzzammil) - الآيات 7-9 بصوت القارئ محمد صديق المنشاوي #quran #القرآن_الكريم #قرآن #تلاوة",
-     "view_count": 2,
+     "view_count": 3,
      "like_count": 0,
      "comment_count": 0,
      "share_count": 0
@@ -660,7 +700,15 @@
     {
      "id": "7718177615147715848",
      "title": "عباد الرحمن سورة الفُرۡقَانِ (Al-Furqaan) - الآيات 73-75 بصوت القارئ محمد صديق المنشاوي #quran #القرآن_الكريم #قرآن #تلاوة",
-     "view_count": 2,
+     "view_count": 3,
+     "like_count": 0,
+     "comment_count": 0,
+     "share_count": 0
+    },
+    {
+     "id": "7681023447618571541",
+     "title": "وَٱلسَّمَآءِ ذَاتِ ٱلۡبُرُوجِ - سورة البروج #قران_كريم  #الشيخ_ماهر_المعيقلي  #سورة_البروج",
+     "view_count": 5,
      "like_count": 0,
      "comment_count": 0,
      "share_count": 0
@@ -1801,24 +1849,46 @@
   },
   {
    "date": "2026-12-13",
-   "taken_at": "2026-12-13T06:00:26+00:00",
+   "taken_at": "2026-12-13T20:39:12+00:00",
    "user": {
     "follower_count": 35,
     "following_count": 7,
-    "likes_count": 5906,
+    "likes_count": 5989,
     "open_id": "-000u9Xk9jdraMfc1Jph-4qu4Q5v80LAkK2V",
-    "video_count": 54,
+    "video_count": 56,
     "display_name": "SwMohamed"
    },
    "videos": [
+    {
+     "id": "7718883287241936129",
+     "title": "أَمَّنْ هَٰذَا ٱلَّذِى هُوَ جُندٌۭ لَّكُمْ يَنصُرُكُم مِّن دُونِ ٱلرَّحْمَٰنِ سورة المُلۡكِ (Al-Mulk) - الآيات 20-21 بصوت القارئ ماهر المعيقلي اكتب في التعليقات: سبحان الله #quran #القرآن_الكريم #قرآن #تلاوة #islamic_video #fyp",
+     "create_time": 1797192571,
+     "duration": 20,
+     "url": "https://www.tiktok.com/@swmohamed/video/7718883287241936129?utm_campaign=tt4d_open_api&utm_source=sbaw6mhw9jyr0dvbkm",
+     "view_count": 65,
+     "like_count": 33,
+     "comment_count": 0,
+     "share_count": 0
+    },
+    {
+     "id": "7718837219246591238",
+     "title": "أَلَمْ تَرَ كَيْفَ فَعَلَ رَبُّكَ بِأَصْحَٰبِ ٱلْفِيلِ سورة الفِيلِ (Al-Fil) - الآيات 1-5 بصوت القارئ ماهر المعيقلي اكتب في التعليقات: اللهم اجعل القرآن ربيع قلوبنا #quran #القرآن_الكريم #قرآن #تلاوة #islamic_video #fyp",
+     "create_time": 1797181801,
+     "duration": 23,
+     "url": "https://www.tiktok.com/@swmohamed/video/7718837219246591238?utm_campaign=tt4d_open_api&utm_source=sbaw6mhw9jyr0dvbkm",
+     "view_count": 107,
+     "like_count": 46,
+     "comment_count": 0,
+     "share_count": 1
+    },
     {
      "id": "7718636477407612167",
      "title": "سورة الشَّرۡحِ (Ash-Sharh) - الآيات 1-8 بصوت القارئ ماهر المعيقلي #quran #القرآن_الكريم #قرآن #تلاوة #islamic_video #fyp",
      "create_time": 1797135107,
      "duration": 24,
      "url": "https://www.tiktok.com/@swmohamed/video/7718636477407612167?utm_campaign=tt4d_open_api&utm_source=sbaw6mhw9jyr0dvbkm",
-     "view_count": 82,
-     "like_count": 21,
+     "view_count": 103,
+     "like_count": 25,
      "comment_count": 0,
      "share_count": 0
     },
@@ -1828,7 +1898,7 @@
      "create_time": 1797106419,
      "duration": 60,
      "url": "https://www.tiktok.com/@swmohamed/video/7718513313411288341?utm_campaign=tt4d_open_api&utm_source=sbaw6mhw9jyr0dvbkm",
-     "view_count": 110,
+     "view_count": 112,
      "like_count": 30,
      "comment_count": 0,
      "share_count": 2
@@ -1839,8 +1909,8 @@
      "create_time": 1797095629,
      "duration": 42,
      "url": "https://www.tiktok.com/@swmohamed/video/7718466959884438804?utm_campaign=tt4d_open_api&utm_source=sbaw6mhw9jyr0dvbkm",
-     "view_count": 112,
-     "like_count": 35,
+     "view_count": 114,
+     "like_count": 36,
      "comment_count": 0,
      "share_count": 0
     },
@@ -1850,7 +1920,7 @@
      "create_time": 1797052227,
      "duration": 42,
      "url": "https://www.tiktok.com/@swmohamed/video/7718280476686961927?utm_campaign=tt4d_open_api&utm_source=sbaw6mhw9jyr0dvbkm",
-     "view_count": 122,
+     "view_count": 124,
      "like_count": 44,
      "comment_count": 0,
      "share_count": 0
@@ -1872,7 +1942,7 @@
      "create_time": 1797028700,
      "duration": 23,
      "url": "https://www.tiktok.com/@swmohamed/video/7718179461929159954?utm_campaign=tt4d_open_api&utm_source=sbaw6mhw9jyr0dvbkm",
-     "view_count": 128,
+     "view_count": 129,
      "like_count": 58,
      "comment_count": 0,
      "share_count": 1
@@ -1883,7 +1953,7 @@
      "create_time": 1797028278,
      "duration": 40,
      "url": "https://www.tiktok.com/@swmohamed/video/7718177615147715848?utm_campaign=tt4d_open_api&utm_source=sbaw6mhw9jyr0dvbkm",
-     "view_count": 123,
+     "view_count": 124,
      "like_count": 56,
      "comment_count": 0,
      "share_count": 1
@@ -2378,7 +2448,7 @@
      "create_time": 1788377641,
      "duration": 102,
      "url": "https://www.tiktok.com/@swmohamed/video/7681023447618571541?utm_campaign=tt4d_open_api&utm_source=sbaw6mhw9jyr0dvbkm",
-     "view_count": 1149,
+     "view_count": 1154,
      "like_count": 165,
      "comment_count": 4,
      "share_count": 0
@@ -2409,7 +2479,7 @@
    "errors": []
   }
  ],
- "updated_at": "2026-12-13T06:00:26+00:00",
+ "updated_at": "2026-12-13T20:39:12+00:00",
  "error": null,
  "note": null
 }
