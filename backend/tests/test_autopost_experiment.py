@@ -74,7 +74,7 @@ def test_night_caption_and_plain_names(monkeypatch):
     import json
     cfg = json.loads(Path("../.github/autopost.json").read_text(encoding="utf-8"))
     night = run.variant_config({**run.DEFAULTS, **cfg, "style": {**run.DEFAULTS["style"], **cfg["style"]}},
-                               cfg["experiment"]["variants"][1])
+                               next(v for v in cfg["experiment"]["variants"] if v["name"] == "night"))
     names = {"surahAr": "الفُرۡقَانِ", "surahEn": "Al-Furqaan", "reciter": "Yasser", "reciterAr": "ياسر الدوسري",
              "surahPlain": "الفرقان", "reciterTag": "ياسر_الدوسري"}
     monkeypatch.setattr(run, "opening", lambda *a, **k: "وَكَانَ ٱللَّهُ غَفُورٗا رَّحِيمٗا")
@@ -82,7 +82,7 @@ def test_night_caption_and_plain_names(monkeypatch):
     assert cap == ("﴿ وَكَانَ اللَّهُ غَفُورٗا رَّحِيمٗا ﴾[ الفرقان: 70]\n"
                    "#قران #ياسر_الدوسري #quran_alkarim #قران_كريم #islamic_video")
     assert "[ الفرقان: 70-72]" in run.build_caption(night, names, 25, 70, 72)
-    assert night["platform"] == "tiktok-landscape" and night["translation"] == "none" and night["introFadeMs"] == 1000
+    assert night["platform"] == "tiktok-landscape" and night["translation"] == "none" and night["introFadeMs"] == 1500 and night["introBlackMs"] == 1000
 
 
 def test_text_style_placement():
@@ -95,9 +95,9 @@ def test_text_style_placement():
 
 def test_intro_fade_opens_on_black():
     from app.renderer.encode import build_filter_complex
-    assert "fade=t=in:st=0" not in build_filter_complex("[0:v]null[bgv]", [], 0.2)
+    assert "fade=t=in" not in build_filter_complex("[0:v]null[bgv]", [], 0.2)
     graph = build_filter_complex("[0:v]null[bgv]", [], 0.2, intro_fade=1.0)
-    assert "[base]fade=t=in:st=0:d=1.000[intro]" in graph and "[intro]scale=" in graph
+    assert "[base]fade=t=in:st=0.000:d=1.000[intro]" in graph and "[intro]scale=" in graph
 
 
 def test_stats_tag_and_compare():
@@ -144,3 +144,27 @@ def test_caption_text_drops_signs_tiktok_cannot_show():
     # The low meem after tanween showed as empty boxes in a TikTok caption.
     assert run.caption_text("إِنَّ يَوْمَ ٱلْفَصْلِ كَانَ مِيقَٰتًۭا") == "إِنَّ يَوْمَ الْفَصْلِ كَانَ مِيقَٰتًا"
     assert run.caption_text("هُوَ جُندٌۭ لَّكُمْ ۚ يَنصُرُكُم") == "هُوَ جُندٌ لَّكُمْ يَنصُرُكُم"
+
+
+def test_single_variant_every_post_and_tagged():
+    cfg = {"experiment": {"id": "look-1", "variants": [{"name": "night", "background": "night"}]}}
+    state = {"history": [{"experiment": "look-1", "variant": "current"},
+                         {"experiment": "look-1", "variant": "night"}]}
+    for _ in range(3):
+        v = run.pick_variant(state, cfg)
+        assert v["name"] == "night" and v["background"] == "night" and v["experiment"] == "look-1"
+        state["history"].append({"experiment": "look-1", "variant": v["name"]})
+
+
+def test_live_config_posts_night_only():
+    import json
+    from pathlib import Path
+    cfg = json.loads((Path(__file__).resolve().parents[2] / ".github" / "autopost.json").read_text(encoding="utf-8"))
+    names = [v["name"] for v in cfg["experiment"]["variants"]]
+    assert names == ["night"]
+
+
+def test_intro_holds_black_before_fade():
+    from app.renderer.encode import build_filter_complex
+    graph = build_filter_complex("[0:v]null[bgv]", [], 0.2, intro_fade=1.5, intro_black=1.0)
+    assert "fade=t=in:st=1.000:d=1.500[intro]" in graph

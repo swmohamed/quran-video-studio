@@ -56,6 +56,8 @@ DEFAULTS: dict = {
     # A/B test: posts take turns through the variants (A, B, A, B ...); a variant changes
     # only what it lists. Every post records its variant in the state history, and the
     # daily stats file compares the variants. None = no test, every post looks the same.
+    # One variant = every post uses it and is still tagged with it, so the stats keep
+    # comparing it with the posts of a variant that was dropped.
     # A variant can set "background": "night" (dark night street footage, see nightQueries)
     # and "config": {...}, any of the settings here for that variant's videos only
     # ("style" is merged key by key). Example:
@@ -69,6 +71,8 @@ DEFAULTS: dict = {
                      "night city walk"],
     # Open on a black screen and fade the picture in over this many ms (0 = off).
     "introFadeMs": 0,
+    # Hold the black screen this many ms before that fade starts (0 = fade at once).
+    "introBlackMs": 0,
     "mode": "approval",          # approval = Telegram Post/Skip first; auto = post straight away
     "approvalWaitMinutes": 200,  # how long one run waits for your answer (0 = just check; next run keeps waiting)
     "deleteAfterPost": False,
@@ -501,7 +505,8 @@ def make_video(state: dict, cfg: dict) -> dict:
                         resolution=cfg["resolution"], quality=cfg["quality"], background=bg,
                         withLight=cfg["mode"] == "approval", text=text_style(cfg),
                         trimLeadSilence=bool(cfg.get("trimLeadSilence", True)),
-                        introFadeMs=int(cfg.get("introFadeMs", 0)))
+                        introFadeMs=int(cfg.get("introFadeMs", 0)),
+                        introBlackMs=int(cfg.get("introBlackMs", 0)))
     t0 = time.time()
     log.info("Rendering the video; this usually takes several minutes.")
     path, preview = render(req, float(cfg.get("renderTimeoutMinutes", 45)))

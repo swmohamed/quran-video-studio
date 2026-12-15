@@ -415,6 +415,7 @@ def _run(job: Job) -> None:
             overlay_scale=(out_w, out_h) if ss > 1 else None,
             fade=req.fadeMs / 1000.0,
             intro_fade=req.introFadeMs / 1000.0,
+                intro_black=req.introBlackMs / 1000.0,
         )
 
         # --- verify ---
@@ -467,6 +468,7 @@ def _run(job: Job) -> None:
                 overlay_scale=(lw, lh),
                 fade=req.fadeMs / 1000.0,
                 intro_fade=req.introFadeMs / 1000.0,
+                intro_black=req.introBlackMs / 1000.0,
             )
             _lv, _la, _ldur, light_probe_warnings = _verify_output(lout_path, lw, lh, total)
             probe_warnings.extend(f"Light copy: {warning}" for warning in light_probe_warnings)
