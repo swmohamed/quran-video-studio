@@ -1,23 +1,36 @@
 {
  "latest": {
   "date": "2026-12-15",
-  "taken_at": "2026-12-14T23:56:25+00:00",
+  "taken_at": "2026-12-15T06:00:24+00:00",
   "user": {
-   "video_count": 61,
    "display_name": "SwMohamed",
    "follower_count": 35,
    "following_count": 7,
-   "likes_count": 6292,
-   "open_id": "-000u9Xk9jdraMfc1Jph-4qu4Q5v80LAkK2V"
+   "likes_count": 6346,
+   "open_id": "-000u9Xk9jdraMfc1Jph-4qu4Q5v80LAkK2V",
+   "video_count": 62
   },
   "videos": [
+   {
+    "id": "7719378159728069895",
+    "title": "﴿ فَلَمَّا رَأَوْهُ زُلْفَةً سِيٓـَٔتْ وُجُوهُ الَّذِينَ كَفَرُوا وَقِيلَ هَٰذَا الَّذِى كُنتُم بِهِ تَدَّعُونَ ﴾[ الملك: 27] #قران #محمد_أيوب #quran_alkarim #قران_كريم #islamic_video",
+    "create_time": 1797307790,
+    "duration": 16,
+    "url": "https://www.tiktok.com/@swmohamed/video/7719378159728069895?utm_campaign=tt4d_open_api&utm_source=sbaw6mhw9jyr0dvbkm",
+    "view_count": 121,
+    "like_count": 51,
+    "comment_count": 0,
+    "share_count": 0,
+    "experiment": "look-1",
+    "variant": "night"
+   },
    {
     "id": "7719254700046093588",
     "title": "ثُمَّ ارْجِعِ الْبَصَرَ كَرَّتَيْنِ يَنقَلِبْ إِلَيْكَ الْبَصَرُ خَاسِئًا وَهُوَ حَسِيرٌ سورة المُلۡكِ (Al-Mulk) - الآيات 4-5 بصوت القارئ ياسر الدوسري اكتب في التعليقات: الحمد لله #quran #القرآن_الكريم #قرآن #تلاوة #islamic_video #fyp",
     "create_time": 1797279043,
     "duration": 24,
     "url": "https://www.tiktok.com/@swmohamed/video/7719254700046093588?utm_campaign=tt4d_open_api&utm_source=sbaw6mhw9jyr0dvbkm",
-    "view_count": 108,
+    "view_count": 109,
     "like_count": 47,
     "comment_count": 0,
     "share_count": 0,
@@ -30,8 +43,8 @@
     "create_time": 1797268160,
     "duration": 20,
     "url": "https://www.tiktok.com/@swmohamed/video/7719207986320657685?utm_campaign=tt4d_open_api&utm_source=sbaw6mhw9jyr0dvbkm",
-    "view_count": 136,
-    "like_count": 70,
+    "view_count": 137,
+    "like_count": 71,
     "comment_count": 1,
     "share_count": 0,
     "experiment": "look-1",
@@ -82,8 +95,8 @@
     "create_time": 1797192571,
     "duration": 20,
     "url": "https://www.tiktok.com/@swmohamed/video/7718883287241936129?utm_campaign=tt4d_open_api&utm_source=sbaw6mhw9jyr0dvbkm",
-    "view_count": 190,
-    "like_count": 61,
+    "view_count": 194,
+    "like_count": 63,
     "comment_count": 0,
     "share_count": 0
    },
@@ -699,15 +712,24 @@
    "user": {
     "follower_count": 0,
     "following_count": 0,
-    "likes_count": 148,
-    "video_count": 1
+    "likes_count": 202,
+    "video_count": 2
    },
    "videos": [
+    {
+     "id": "7719378159728069895",
+     "title": "﴿ فَلَمَّا رَأَوْهُ زُلْفَةً سِيٓـَٔتْ وُجُوهُ الَّذِينَ كَفَرُوا وَقِيلَ هَٰذَا الَّذِى كُنتُم بِهِ تَدَّعُونَ ﴾[ الملك: 27] #قران #محمد_أيوب #quran_alkarim #قران_كريم #islamic_video",
+     "new": true,
+     "view_count": 121,
+     "like_count": 51,
+     "comment_count": 0,
+     "share_count": 0
+    },
     {
      "id": "7719254700046093588",
      "title": "ثُمَّ ارْجِعِ الْبَصَرَ كَرَّتَيْنِ يَنقَلِبْ إِلَيْكَ الْبَصَرُ خَاسِئًا وَهُوَ حَسِيرٌ سورة المُلۡكِ (Al-Mulk) - الآيات 4-5 بصوت القارئ ياسر الدوسري اكتب في التعليقات: الحمد لله #quran #القرآن_الكريم #قرآن #تلاوة #islamic_video #fyp",
      "new": true,
-     "view_count": 108,
+     "view_count": 109,
      "like_count": 47,
      "comment_count": 0,
      "share_count": 0
@@ -716,8 +738,8 @@
      "id": "7719207986320657685",
      "title": "﴿ فَهُوَ فِى عِيشَةٍ رَّاضِيَةٍ ﴾[ القارعة: 7-11] #قران #ياسر_الدوسري #quran_alkarim #قران_كريم #islamic_video",
      "new": true,
-     "view_count": 136,
-     "like_count": 70,
+     "view_count": 137,
+     "like_count": 71,
      "comment_count": 1,
      "share_count": 0
     },
@@ -748,8 +770,8 @@
     {
      "id": "7718883287241936129",
      "title": "أَمَّنْ هَٰذَا ٱلَّذِى هُوَ جُندٌۭ لَّكُمْ يَنصُرُكُم مِّن دُونِ ٱلرَّحْمَٰنِ سورة المُلۡكِ (Al-Mulk) - الآيات 20-21 بصوت القارئ ماهر المعيقلي اكتب في التعليقات: سبحان الله #quran #القرآن_الكريم #قرآن #تلاوة #islamic_video #fyp",
-     "view_count": 83,
-     "like_count": 21,
+     "view_count": 87,
+     "like_count": 23,
      "comment_count": 0,
      "share_count": 0
     },
@@ -813,15 +835,15 @@
   },
   "experiments": {
    "look-1": {
-    "current": {
+    "night": {
      "videos": 3,
      "mature": 0,
      "medianViews": null,
      "meanViews": null,
      "likesPer100Views": null
     },
-    "night": {
-     "videos": 2,
+    "current": {
+     "videos": 3,
      "mature": 0,
      "medianViews": null,
      "meanViews": null,
@@ -3277,23 +3299,36 @@
   },
   {
    "date": "2026-12-15",
-   "taken_at": "2026-12-14T23:56:25+00:00",
+   "taken_at": "2026-12-15T06:00:24+00:00",
    "user": {
-    "video_count": 61,
     "display_name": "SwMohamed",
     "follower_count": 35,
     "following_count": 7,
-    "likes_count": 6292,
-    "open_id": "-000u9Xk9jdraMfc1Jph-4qu4Q5v80LAkK2V"
+    "likes_count": 6346,
+    "open_id": "-000u9Xk9jdraMfc1Jph-4qu4Q5v80LAkK2V",
+    "video_count": 62
    },
    "videos": [
+    {
+     "id": "7719378159728069895",
+     "title": "﴿ فَلَمَّا رَأَوْهُ زُلْفَةً سِيٓـَٔتْ وُجُوهُ الَّذِينَ كَفَرُوا وَقِيلَ هَٰذَا الَّذِى كُنتُم بِهِ تَدَّعُونَ ﴾[ الملك: 27] #قران #محمد_أيوب #quran_alkarim #قران_كريم #islamic_video",
+     "create_time": 1797307790,
+     "duration": 16,
+     "url": "https://www.tiktok.com/@swmohamed/video/7719378159728069895?utm_campaign=tt4d_open_api&utm_source=sbaw6mhw9jyr0dvbkm",
+     "view_count": 121,
+     "like_count": 51,
+     "comment_count": 0,
+     "share_count": 0,
+     "experiment": "look-1",
+     "variant": "night"
+    },
     {
      "id": "7719254700046093588",
      "title": "ثُمَّ ارْجِعِ الْبَصَرَ كَرَّتَيْنِ يَنقَلِبْ إِلَيْكَ الْبَصَرُ خَاسِئًا وَهُوَ حَسِيرٌ سورة المُلۡكِ (Al-Mulk) - الآيات 4-5 بصوت القارئ ياسر الدوسري اكتب في التعليقات: الحمد لله #quran #القرآن_الكريم #قرآن #تلاوة #islamic_video #fyp",
      "create_time": 1797279043,
      "duration": 24,
      "url": "https://www.tiktok.com/@swmohamed/video/7719254700046093588?utm_campaign=tt4d_open_api&utm_source=sbaw6mhw9jyr0dvbkm",
-     "view_count": 108,
+     "view_count": 109,
      "like_count": 47,
      "comment_count": 0,
      "share_count": 0,
@@ -3306,8 +3341,8 @@
      "create_time": 1797268160,
      "duration": 20,
      "url": "https://www.tiktok.com/@swmohamed/video/7719207986320657685?utm_campaign=tt4d_open_api&utm_source=sbaw6mhw9jyr0dvbkm",
-     "view_count": 136,
-     "like_count": 70,
+     "view_count": 137,
+     "like_count": 71,
      "comment_count": 1,
      "share_count": 0,
      "experiment": "look-1",
@@ -3358,8 +3393,8 @@
      "create_time": 1797192571,
      "duration": 20,
      "url": "https://www.tiktok.com/@swmohamed/video/7718883287241936129?utm_campaign=tt4d_open_api&utm_source=sbaw6mhw9jyr0dvbkm",
-     "view_count": 190,
-     "like_count": 61,
+     "view_count": 194,
+     "like_count": 63,
      "comment_count": 0,
      "share_count": 0
     },
@@ -3972,7 +4007,7 @@
    "errors": []
   }
  ],
- "updated_at": "2026-12-14T23:56:25+00:00",
+ "updated_at": "2026-12-15T06:00:24+00:00",
  "error": null,
  "note": null
 }
