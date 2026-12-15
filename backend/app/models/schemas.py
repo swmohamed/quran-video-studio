@@ -103,6 +103,8 @@ class RenderRequest(BaseModel):
     fadeMs: int = Field(280, ge=120, le=600)
     # Open on a black screen and fade the whole picture in over this many ms (0 = off).
     introFadeMs: int = Field(0, ge=0, le=3000)
+    # Hold the plain black screen this many ms before the fade starts (0 = fade at once).
+    introBlackMs: int = Field(0, ge=0, le=5000)
     # Cut the quiet before the first word so the recitation starts in the first moment
     # (the first ayah's text is on screen from frame 0 either way).
     trimLeadSilence: bool = False
