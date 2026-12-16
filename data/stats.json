@@ -1,16 +1,29 @@
 {
  "latest": {
   "date": "2026-12-16",
-  "taken_at": "2026-12-16T01:45:04+00:00",
+  "taken_at": "2026-12-16T06:00:24+00:00",
   "user": {
-   "likes_count": 6454,
-   "open_id": "-000u9Xk9jdraMfc1Jph-4qu4Q5v80LAkK2V",
-   "video_count": 65,
    "display_name": "SwMohamed",
    "follower_count": 35,
-   "following_count": 7
+   "following_count": 7,
+   "likes_count": 6454,
+   "open_id": "-000u9Xk9jdraMfc1Jph-4qu4Q5v80LAkK2V",
+   "video_count": 66
   },
   "videos": [
+   {
+    "id": "7719749012265372946",
+    "title": "﴿ وَجَعَلْنَا الَّيْلَ لِبَاسًا ﴾[ النبإ: 10-13] #قران #ناصر_القطامي #quran_alkarim #قران_كريم #islamic_video",
+    "create_time": 1797394132,
+    "duration": 16,
+    "url": "https://www.tiktok.com/@swmohamed/video/7719749012265372946?utm_campaign=tt4d_open_api&utm_source=sbaw6mhw9jyr0dvbkm",
+    "view_count": 0,
+    "like_count": 0,
+    "comment_count": 0,
+    "share_count": 0,
+    "experiment": "look-1",
+    "variant": "night"
+   },
    {
     "id": "7719625716375112967",
     "title": "﴿ قُلْ هُوَ الَّذِىٓ أَنشَأَكُمْ وَجَعَلَ لَكُمُ السَّمْعَ وَالْأَبْصَٰرَ وَالْأَفْـِٔدَةَ قَلِيلًا مَّا تَشْكُرُونَ ﴾[ الملك: 23-24] #قران #محمد_أيوب #quran_alkarim #قران_كريم #islamic_video",
@@ -43,7 +56,7 @@
     "create_time": 1797329605,
     "duration": 19,
     "url": "https://www.tiktok.com/@swmohamed/video/7719471878993087796?utm_campaign=tt4d_open_api&utm_source=sbaw6mhw9jyr0dvbkm",
-    "view_count": 32,
+    "view_count": 38,
     "like_count": 5,
     "comment_count": 0,
     "share_count": 0,
@@ -752,9 +765,18 @@
     "follower_count": 0,
     "following_count": 0,
     "likes_count": 108,
-    "video_count": 3
+    "video_count": 4
    },
    "videos": [
+    {
+     "id": "7719749012265372946",
+     "title": "﴿ وَجَعَلْنَا الَّيْلَ لِبَاسًا ﴾[ النبإ: 10-13] #قران #ناصر_القطامي #quran_alkarim #قران_كريم #islamic_video",
+     "new": true,
+     "view_count": 0,
+     "like_count": 0,
+     "comment_count": 0,
+     "share_count": 0
+    },
     {
      "id": "7719625716375112967",
      "title": "﴿ قُلْ هُوَ الَّذِىٓ أَنشَأَكُمْ وَجَعَلَ لَكُمُ السَّمْعَ وَالْأَبْصَٰرَ وَالْأَفْـِٔدَةَ قَلِيلًا مَّا تَشْكُرُونَ ﴾[ الملك: 23-24] #قران #محمد_أيوب #quran_alkarim #قران_كريم #islamic_video",
@@ -777,7 +799,7 @@
      "id": "7719471878993087796",
      "title": "﴿ فَتَعَٰلَى اللَّهُ الْمَلِكُ الْحَقُّ وقل رب زدني علما ﴾[ طه: 114] #قران #محمد_أيوب #quran_alkarim #قران_كريم #islamic_video",
      "new": true,
-     "view_count": 32,
+     "view_count": 38,
      "like_count": 5,
      "comment_count": 0,
      "share_count": 0
@@ -843,7 +865,7 @@
   "experiments": {
    "look-1": {
     "night": {
-     "videos": 6,
+     "videos": 7,
      "mature": 1,
      "medianViews": 138,
      "meanViews": 138.0,
@@ -4015,16 +4037,29 @@
   },
   {
    "date": "2026-12-16",
-   "taken_at": "2026-12-16T01:45:04+00:00",
+   "taken_at": "2026-12-16T06:00:24+00:00",
    "user": {
-    "likes_count": 6454,
-    "open_id": "-000u9Xk9jdraMfc1Jph-4qu4Q5v80LAkK2V",
-    "video_count": 65,
     "display_name": "SwMohamed",
     "follower_count": 35,
-    "following_count": 7
+    "following_count": 7,
+    "likes_count": 6454,
+    "open_id": "-000u9Xk9jdraMfc1Jph-4qu4Q5v80LAkK2V",
+    "video_count": 66
    },
    "videos": [
+    {
+     "id": "7719749012265372946",
+     "title": "﴿ وَجَعَلْنَا الَّيْلَ لِبَاسًا ﴾[ النبإ: 10-13] #قران #ناصر_القطامي #quran_alkarim #قران_كريم #islamic_video",
+     "create_time": 1797394132,
+     "duration": 16,
+     "url": "https://www.tiktok.com/@swmohamed/video/7719749012265372946?utm_campaign=tt4d_open_api&utm_source=sbaw6mhw9jyr0dvbkm",
+     "view_count": 0,
+     "like_count": 0,
+     "comment_count": 0,
+     "share_count": 0,
+     "experiment": "look-1",
+     "variant": "night"
+    },
     {
      "id": "7719625716375112967",
      "title": "﴿ قُلْ هُوَ الَّذِىٓ أَنشَأَكُمْ وَجَعَلَ لَكُمُ السَّمْعَ وَالْأَبْصَٰرَ وَالْأَفْـِٔدَةَ قَلِيلًا مَّا تَشْكُرُونَ ﴾[ الملك: 23-24] #قران #محمد_أيوب #quran_alkarim #قران_كريم #islamic_video",
@@ -4057,7 +4092,7 @@
      "create_time": 1797329605,
      "duration": 19,
      "url": "https://www.tiktok.com/@swmohamed/video/7719471878993087796?utm_campaign=tt4d_open_api&utm_source=sbaw6mhw9jyr0dvbkm",
-     "view_count": 32,
+     "view_count": 38,
      "like_count": 5,
      "comment_count": 0,
      "share_count": 0,
@@ -4762,7 +4797,7 @@
    "errors": []
   }
  ],
- "updated_at": "2026-12-16T01:45:04+00:00",
+ "updated_at": "2026-12-16T06:00:24+00:00",
  "error": null,
  "note": null
 }
