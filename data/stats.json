@@ -1,14 +1,14 @@
 {
  "latest": {
   "date": "2026-12-17",
-  "taken_at": "2026-12-17T06:00:27+00:00",
+  "taken_at": "2026-12-17T12:06:30+00:00",
   "user": {
-   "video_count": 69,
-   "display_name": "SwMohamed",
    "follower_count": 36,
    "following_count": 7,
-   "likes_count": 6622,
-   "open_id": "-000u9Xk9jdraMfc1Jph-4qu4Q5v80LAkK2V"
+   "likes_count": 6636,
+   "open_id": "-000u9Xk9jdraMfc1Jph-4qu4Q5v80LAkK2V",
+   "video_count": 69,
+   "display_name": "SwMohamed"
   },
   "videos": [
    {
@@ -17,10 +17,10 @@
     "create_time": 1797480754,
     "duration": 27,
     "url": "https://www.tiktok.com/@swmohamed/video/7720121021474360597?utm_campaign=tt4d_open_api&utm_source=sbaw6mhw9jyr0dvbkm",
-    "view_count": 70,
-    "like_count": 26,
+    "view_count": 119,
+    "like_count": 40,
     "comment_count": 0,
-    "share_count": 0,
+    "share_count": 1,
     "experiment": "look-1",
     "variant": "night"
    },
@@ -241,7 +241,7 @@
     "create_time": 1797052227,
     "duration": 42,
     "url": "https://www.tiktok.com/@swmohamed/video/7718280476686961927?utm_campaign=tt4d_open_api&utm_source=sbaw6mhw9jyr0dvbkm",
-    "view_count": 135,
+    "view_count": 136,
     "like_count": 45,
     "comment_count": 0,
     "share_count": 0
@@ -803,7 +803,7 @@
    "user": {
     "follower_count": 0,
     "following_count": 0,
-    "likes_count": 128,
+    "likes_count": 142,
     "video_count": 3
    },
    "videos": [
@@ -811,10 +811,10 @@
      "id": "7720121021474360597",
      "title": "﴿ إِنَّ فِى خَلْقِ السَّمَٰوَٰتِ وَالْأَرْضِ وَاخْتِلَٰفِ الَّيْلِ وَالنَّهَارِ لَءَايَٰتٍ لِّأُولِى الْأَلْبَٰبِ إن في خلق السماوات والأرض ﴾[ ال عمران: 190-191] #قران #سعود_الشريم #quran_alkarim #قران_كريم #islamic_video",
      "new": true,
-     "view_count": 70,
-     "like_count": 26,
+     "view_count": 119,
+     "like_count": 40,
      "comment_count": 0,
-     "share_count": 0
+     "share_count": 1
     },
     {
      "id": "7719996950610791701",
@@ -875,6 +875,14 @@
      "share_count": 0
     },
     {
+     "id": "7718280476686961927",
+     "title": "سورة البَلَدِ (Al-Balad) - الآيات 16-20 بصوت القارئ محمد صديق المنشاوي #quran #القرآن_الكريم #قرآن #تلاوة",
+     "view_count": 1,
+     "like_count": 0,
+     "comment_count": 0,
+     "share_count": 0
+    },
+    {
      "id": "7718177615147715848",
      "title": "عباد الرحمن سورة الفُرۡقَانِ (Al-Furqaan) - الآيات 73-75 بصوت القارئ محمد صديق المنشاوي #quran #القرآن_الكريم #قرآن #تلاوة",
      "view_count": 1,
@@ -896,10 +904,10 @@
    "look-1": {
     "night": {
      "videos": 10,
-     "mature": 3,
-     "medianViews": 138,
-     "meanViews": 139.3,
-     "likesPer100Views": 47.1
+     "mature": 4,
+     "medianViews": 135.5,
+     "meanViews": 117.8,
+     "likesPer100Views": 42.9
     },
     "current": {
      "videos": 3,
@@ -4828,14 +4836,14 @@
   },
   {
    "date": "2026-12-17",
-   "taken_at": "2026-12-17T06:00:27+00:00",
+   "taken_at": "2026-12-17T12:06:30+00:00",
    "user": {
-    "video_count": 69,
-    "display_name": "SwMohamed",
     "follower_count": 36,
     "following_count": 7,
-    "likes_count": 6622,
-    "open_id": "-000u9Xk9jdraMfc1Jph-4qu4Q5v80LAkK2V"
+    "likes_count": 6636,
+    "open_id": "-000u9Xk9jdraMfc1Jph-4qu4Q5v80LAkK2V",
+    "video_count": 69,
+    "display_name": "SwMohamed"
    },
    "videos": [
     {
@@ -4844,10 +4852,10 @@
      "create_time": 1797480754,
      "duration": 27,
      "url": "https://www.tiktok.com/@swmohamed/video/7720121021474360597?utm_campaign=tt4d_open_api&utm_source=sbaw6mhw9jyr0dvbkm",
-     "view_count": 70,
-     "like_count": 26,
+     "view_count": 119,
+     "like_count": 40,
      "comment_count": 0,
-     "share_count": 0,
+     "share_count": 1,
      "experiment": "look-1",
      "variant": "night"
     },
@@ -5068,7 +5076,7 @@
      "create_time": 1797052227,
      "duration": 42,
      "url": "https://www.tiktok.com/@swmohamed/video/7718280476686961927?utm_campaign=tt4d_open_api&utm_source=sbaw6mhw9jyr0dvbkm",
-     "view_count": 135,
+     "view_count": 136,
      "like_count": 45,
      "comment_count": 0,
      "share_count": 0
@@ -5627,7 +5635,7 @@
    "errors": []
   }
  ],
- "updated_at": "2026-12-17T06:00:27+00:00",
+ "updated_at": "2026-12-17T12:06:30+00:00",
  "error": null,
  "note": null
 }
