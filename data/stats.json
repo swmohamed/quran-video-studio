@@ -1,9 +1,9 @@
 {
  "latest": {
   "date": "2026-12-19",
-  "taken_at": "2026-12-19T06:00:23+00:00",
+  "taken_at": "2026-12-19T11:15:02+00:00",
   "user": {
-   "likes_count": 6921,
+   "likes_count": 6931,
    "open_id": "-000u9Xk9jdraMfc1Jph-4qu4Q5v80LAkK2V",
    "video_count": 75,
    "display_name": "SwMohamed",
@@ -17,8 +17,8 @@
     "create_time": 1797653453,
     "duration": 36,
     "url": "https://www.tiktok.com/@swmohamed/video/7720862759679757588?utm_campaign=tt4d_open_api&utm_source=sbaw6mhw9jyr0dvbkm",
-    "view_count": 95,
-    "like_count": 40,
+    "view_count": 121,
+    "like_count": 49,
     "comment_count": 0,
     "share_count": 0,
     "experiment": "look-1",
@@ -30,7 +30,7 @@
     "create_time": 1797624703,
     "duration": 29,
     "url": "https://www.tiktok.com/@swmohamed/video/7720739276643814662?utm_campaign=tt4d_open_api&utm_source=sbaw6mhw9jyr0dvbkm",
-    "view_count": 142,
+    "view_count": 144,
     "like_count": 47,
     "comment_count": 0,
     "share_count": 0,
@@ -43,8 +43,8 @@
     "create_time": 1797613871,
     "duration": 21,
     "url": "https://www.tiktok.com/@swmohamed/video/7720692800685198612?utm_campaign=tt4d_open_api&utm_source=sbaw6mhw9jyr0dvbkm",
-    "view_count": 119,
-    "like_count": 40,
+    "view_count": 120,
+    "like_count": 41,
     "comment_count": 0,
     "share_count": 0,
     "experiment": "look-1",
@@ -319,7 +319,7 @@
     "create_time": 1797052227,
     "duration": 42,
     "url": "https://www.tiktok.com/@swmohamed/video/7718280476686961927?utm_campaign=tt4d_open_api&utm_source=sbaw6mhw9jyr0dvbkm",
-    "view_count": 139,
+    "view_count": 140,
     "like_count": 45,
     "comment_count": 0,
     "share_count": 0
@@ -881,7 +881,7 @@
    "user": {
     "follower_count": 0,
     "following_count": 0,
-    "likes_count": 129,
+    "likes_count": 139,
     "video_count": 3
    },
    "videos": [
@@ -889,8 +889,8 @@
      "id": "7720862759679757588",
      "title": "﴿ وَالْعَٰدِيَٰتِ ضَبْحًا فَالْمُورِيَٰتِ قَدْحًا ﴾[ العاديات: 1-7] #قران #محمود_علي_البنا #quran_alkarim #قران_كريم #islamic_video",
      "new": true,
-     "view_count": 95,
-     "like_count": 40,
+     "view_count": 121,
+     "like_count": 49,
      "comment_count": 0,
      "share_count": 0
     },
@@ -898,7 +898,7 @@
      "id": "7720739276643814662",
      "title": "﴿ فَذُوقُوا بِمَا نَسِيتُمْ لِقَآءَ يَوْمِكُمْ هَٰذَآ إِنَّا نَسِينَٰكُمْ وَذُوقُوا عَذَابَ الْخُلْدِ بِمَا كُنتُمْ تَعْمَلُونَ ﴾[ السجدة: 14-15] #قران #علي_جابر #quran_alkarim #قران_كريم #islamic_video",
      "new": true,
-     "view_count": 142,
+     "view_count": 144,
      "like_count": 47,
      "comment_count": 0,
      "share_count": 0
@@ -907,8 +907,8 @@
      "id": "7720692800685198612",
      "title": "﴿ أَمْ أَمِنتُم مَّن فِى السَّمَآءِ أَن يُرْسِلَ عَلَيْكُمْ حَاصِبًا فَسَتَعْلَمُونَ كَيْفَ نَذِيرِ ﴾[ الملك: 17-18] #قران #علي_جابر #quran_alkarim #قران_كريم #islamic_video",
      "new": true,
-     "view_count": 119,
-     "like_count": 40,
+     "view_count": 120,
+     "like_count": 41,
      "comment_count": 0,
      "share_count": 0
     },
@@ -964,6 +964,14 @@
      "id": "7718900960680135957",
      "title": "يَقُولُونَ أَءِنَّا لَمَرْدُودُونَ فِى الْحَافِرَةِ سورة النَّازِعَاتِ (An-Naazi'aat) - الآيات 10-16 بصوت القارئ ماهر المعيقلي اكتب في التعليقات: أستغفر الله #quran #القرآن_الكريم #قرآن #تلاوة #islamic_video #fyp",
      "view_count": 2,
+     "like_count": 0,
+     "comment_count": 0,
+     "share_count": 0
+    },
+    {
+     "id": "7718280476686961927",
+     "title": "سورة البَلَدِ (Al-Balad) - الآيات 16-20 بصوت القارئ محمد صديق المنشاوي #quran #القرآن_الكريم #قرآن #تلاوة",
+     "view_count": 1,
      "like_count": 0,
      "comment_count": 0,
      "share_count": 0
@@ -6569,9 +6577,9 @@
   },
   {
    "date": "2026-12-19",
-   "taken_at": "2026-12-19T06:00:23+00:00",
+   "taken_at": "2026-12-19T11:15:02+00:00",
    "user": {
-    "likes_count": 6921,
+    "likes_count": 6931,
     "open_id": "-000u9Xk9jdraMfc1Jph-4qu4Q5v80LAkK2V",
     "video_count": 75,
     "display_name": "SwMohamed",
@@ -6585,8 +6593,8 @@
      "create_time": 1797653453,
      "duration": 36,
      "url": "https://www.tiktok.com/@swmohamed/video/7720862759679757588?utm_campaign=tt4d_open_api&utm_source=sbaw6mhw9jyr0dvbkm",
-     "view_count": 95,
-     "like_count": 40,
+     "view_count": 121,
+     "like_count": 49,
      "comment_count": 0,
      "share_count": 0,
      "experiment": "look-1",
@@ -6598,7 +6606,7 @@
      "create_time": 1797624703,
      "duration": 29,
      "url": "https://www.tiktok.com/@swmohamed/video/7720739276643814662?utm_campaign=tt4d_open_api&utm_source=sbaw6mhw9jyr0dvbkm",
-     "view_count": 142,
+     "view_count": 144,
      "like_count": 47,
      "comment_count": 0,
      "share_count": 0,
@@ -6611,8 +6619,8 @@
      "create_time": 1797613871,
      "duration": 21,
      "url": "https://www.tiktok.com/@swmohamed/video/7720692800685198612?utm_campaign=tt4d_open_api&utm_source=sbaw6mhw9jyr0dvbkm",
-     "view_count": 119,
-     "like_count": 40,
+     "view_count": 120,
+     "like_count": 41,
      "comment_count": 0,
      "share_count": 0,
      "experiment": "look-1",
@@ -6887,7 +6895,7 @@
      "create_time": 1797052227,
      "duration": 42,
      "url": "https://www.tiktok.com/@swmohamed/video/7718280476686961927?utm_campaign=tt4d_open_api&utm_source=sbaw6mhw9jyr0dvbkm",
-     "view_count": 139,
+     "view_count": 140,
      "like_count": 45,
      "comment_count": 0,
      "share_count": 0
@@ -7446,7 +7454,7 @@
    "errors": []
   }
  ],
- "updated_at": "2026-12-19T06:00:23+00:00",
+ "updated_at": "2026-12-19T11:15:02+00:00",
  "error": null,
  "note": null
 }
