@@ -47,8 +47,9 @@ class CardSettings(BaseModel):
 
 class ArabicTextSettings(BaseModel):
     font: str = "notonaskh"  # bundled Amiri 1.002 misplaces harakat; Naskh places them correctly
-    size: int = Field(68, ge=36, le=140)
+    size: int = Field(68, ge=36, le=220)
     color: str = "#f5f1e8"
+    weight: int = Field(400, ge=400, le=700)  # variable fonts only (Noto Naskh)
     lineHeight: float = Field(1.85, ge=0, le=5)
     offsetX: float = Field(0, ge=-40, le=40)  # % of canvas width from default
     offsetY: float = Field(0, ge=-40, le=40)  # % of canvas height from default
@@ -84,6 +85,7 @@ class TextSettings(BaseModel):
     showAyahNumber: bool = True
     refColor: str = "#c9a45c"
     outline: bool = False
+    glow: bool = False         # soft dark shadow behind the text instead of the hard outline
 
 
 class RenderRequest(BaseModel):
@@ -108,6 +110,9 @@ class RenderRequest(BaseModel):
     # Cut the quiet before the first word so the recitation starts in the first moment
     # (the first ayah's text is on screen from frame 0 either way).
     trimLeadSilence: bool = False
+    # Show each ayah a few words at a time in step with the reciter, from the recording's own
+    # word timestamps. An ayah without them, or a video with a translation, shows whole ayat.
+    phraseText: bool = False
 
 
 class PreviewTimelineRequest(BaseModel):

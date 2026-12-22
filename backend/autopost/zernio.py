@@ -79,7 +79,7 @@ def upload(path: Path) -> str:
 
 
 def post_video(path: Path, caption: str, cfg: dict) -> dict:
-    """Upload and publish now. cfg: privacy, allowComment, allowDuet, allowStitch, username.
+    """Upload and publish now. cfg: privacy, allowComment, allowDuet, allowStitch, username, coverMs.
     Returns {"publishId", "status", "url"}; a duplicate of an earlier post counts as done."""
     acc = tiktok_account(cfg.get("username", ""))
     url = upload(path)
@@ -97,6 +97,8 @@ def post_video(path: Path, caption: str, cfg: dict) -> dict:
         },
         "publishNow": True,
     }
+    if cfg.get("coverMs"):  # which moment of the video is its cover on the profile
+        body["tiktokSettings"]["video_cover_timestamp_ms"] = int(cfg["coverMs"])
     code, data = _call("POST", "/posts", body)
     if code == 409 and data.get("existingPostId"):  # a retry after a run that died mid-way
         return {"publishId": data["existingPostId"], "status": "ALREADY_POSTED", "url": ""}

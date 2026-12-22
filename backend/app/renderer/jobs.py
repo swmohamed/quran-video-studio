@@ -26,6 +26,7 @@ from app.models.schemas import RenderRequest
 from app.renderer import audio as raudio
 from app.renderer import background as rbg
 from app.renderer import bg_timeline as bgtl
+from app.renderer import phrases
 from app.renderer import text as rtext
 from app.renderer.encode import EncodeError, run_encode, run_prores_encode
 from app.renderer.timeline import Segment, total_duration
@@ -245,6 +246,34 @@ def _output_geometry(platform: str, resolution: str) -> tuple[int, int, float]:
     return base_w, base_h, 1.0
 
 
+def phrase_segments(segments: list[Segment], ayat: list[dict], timings: list[dict],
+                    offset: float) -> tuple[list[Segment], int]:
+    """Segments split into short phrases where the ayah has usable word timestamps.
+
+    offset = where the video's zero sits in the recording (s). Returns the segments and how
+    many ayat were split or could have been (a short ayah is one phrase already).
+    """
+    words = {t["ayah"]: t.get("words") for t in timings}
+    text = {a["ayah"]: a["arabic"] for a in ayat}
+    out: list[Segment] = []
+    done = 0
+    for seg in segments:
+        parts = phrases.timed(text[seg.ayah], words.get(seg.ayah), seg.start, seg.end, offset)
+        if parts is None:
+            if len(phrases.split(text[seg.ayah])) == 1:
+                done += 1
+            out.append(seg)
+            continue
+        done += 1
+        last_word = max(p.last for p, _, _ in parts)
+        out.extend(
+            Segment(surah=seg.surah, ayah=seg.ayah, audio_path=seg.audio_path, duration=b - a,
+                    start=a, end=b, text=p.text, ends_ayah=p.last == last_word)
+            for p, a, b in parts
+        )
+    return out, done
+
+
 def _run(job: Job) -> None:
     req = job.request
     tmp = TEMP_DIR / job.id
@@ -286,7 +315,8 @@ def _run(job: Job) -> None:
             try:
                 _update(job, "audio", "Preparing continuous recitation", 0.2,
                         "Using full-surah recording with official timestamps")
-                surah_file, info = surah_audio.ensure_surah(req.reciter, provider_cfg, req.surah, rec)
+                surah_file, info = surah_audio.ensure_surah(
+                    req.reciter, provider_cfg, req.surah, rec, need_words=req.phraseText)
                 file_dur = tools.probe_duration(surah_file)
                 start_s, end_s, bounds = surah_audio.range_bounds(
                     req.fromAyah, req.toAyah, get_surah(req.surah)["ayahCount"], info, file_dur,
@@ -358,6 +388,23 @@ def _run(job: Job) -> None:
         total = total_duration(segments)
         if total <= 0:
             raise JobError("Measured audio duration is zero; cannot render.")
+        # --- optional: each ayah a few words at a time, from official word timestamps ---
+        # `segments` stays one entry per ayah for reports; `shown` is what is on screen.
+        shown = segments
+        phrase_ayahs = 0
+        if req.phraseText and audio_mode == "surah" and not translation_meta.get("languageCode"):
+            shown, phrase_ayahs = phrase_segments(segments, ayat, info["timings"], surah_start_s)
+        if req.phraseText and any(
+            s.text is None and len(phrases.words_of(next(a["arabic"] for a in ayat if a["ayah"] == s.ayah)))
+            > phrases.JOINED_MAX for s in shown
+        ):
+            # A long ayah that has to stay whole cannot use type sized for a few words.
+            req.text.arabic.size = max(36, int(req.text.arabic.size * phrases.WHOLE_AYAH_SCALE))
+        shown_ayat = [
+            {**next(a for a in ayat if a["ayah"] == s.ayah),
+             **({} if s.text is None else {"arabic": s.text, "endsAyah": s.ends_ayah})}
+            for s in shown
+        ]
         _update(job, "timeline", "Building timeline", 1.0,
                 f"Total duration {total:.1f}s across {len(segments)} ayahs")
 
@@ -368,18 +415,19 @@ def _run(job: Job) -> None:
             return a["translations"].get(translation_meta["languageCode"])
 
         _update(job, "cards", "Rendering composition", 0.1, "Laying out persistent frame")
-        layout = rtext.compute_layout(req.surah, ayat, translation_for, req.text, ov_w, ov_h, ov_scale)
+        layout = rtext.compute_layout(req.surah, shown_ayat, translation_for, req.text, ov_w, ov_h, ov_scale,
+                                      wide=req.phraseText)
         persistent_png = tmp / "persistent.png"
         _save_rgba_png(
             rtext.render_persistent_frame(req.surah, req.text, layout, ov_w, ov_h, ov_scale),
             persistent_png,
         )
 
-        for i, seg in enumerate(segments):
+        for i, seg in enumerate(shown):
             _check_cancel(job)
-            _update(job, "cards", "Rendering verses", i / len(segments),
-                    f"Typesetting ayah {seg.ayah} ({i + 1}/{len(segments)})")
-            overlay = rtext.render_ayah_overlay(ayat[i], translation_for(ayat[i]), req.text, layout, ov_w, ov_h, ov_scale)
+            _update(job, "cards", "Rendering verses", i / len(shown),
+                    f"Typesetting ayah {seg.ayah} ({i + 1}/{len(shown)})")
+            overlay = rtext.render_ayah_overlay(shown_ayat[i], translation_for(shown_ayat[i]), req.text, layout, ov_w, ov_h, ov_scale)
             card_path = tmp / f"card_{i:03d}.png"
             _save_rgba_png(overlay, card_path)
             seg.card_path = card_path
@@ -408,7 +456,7 @@ def _run(job: Job) -> None:
                     f"{int(frac * 100)}% \u00b7 {int(total * frac)}s of {int(total)}s")
 
         run_encode(
-            bg_filter, bg_args, combined_wav, persistent_png, segments,
+            bg_filter, bg_args, combined_wav, persistent_png, shown,
             total, out_path,
             on_encode_progress, register,
             quality=req.quality,
@@ -432,21 +480,22 @@ def _run(job: Job) -> None:
             lovw, lovh = lw * lss, lh * lss
             lovs = lty * lss
             _update(job, "encode", "Encoding Light copy", 0.0, "540-class version for WhatsApp & small players")
-            llayout = rtext.compute_layout(req.surah, ayat, translation_for, req.text, lovw, lovh, lovs)
+            llayout = rtext.compute_layout(req.surah, shown_ayat, translation_for, req.text, lovw, lovh, lovs,
+                                           wide=req.phraseText)
             lpersist = tmp / "persistent_light.png"
             _save_rgba_png(
                 rtext.render_persistent_frame(req.surah, req.text, llayout, lovw, lovh, lovs),
                 lpersist,
             )
             lsegs = []
-            for i, seg in enumerate(segments):
+            for i, seg in enumerate(shown):
                 _check_cancel(job)
-                _update(job, "encode", "Encoding Light copy", 0.05 + 0.1 * i / len(segments),
+                _update(job, "encode", "Encoding Light copy", 0.05 + 0.1 * i / len(shown),
                         f"Typesetting light copy ayah {seg.ayah}")
                 lc = tmp / f"card_light_{i:03d}.png"
                 _save_rgba_png(
                     rtext.render_ayah_overlay(
-                        ayat[i], translation_for(ayat[i]), req.text, llayout, lovw, lovh, lovs,
+                        shown_ayat[i], translation_for(shown_ayat[i]), req.text, llayout, lovw, lovh, lovs,
                     ),
                     lc,
                 )
@@ -509,7 +558,7 @@ def _run(job: Job) -> None:
             master_path = OUTPUT_DIR / master_name
             output_paths.append(master_path)
             run_prores_encode(
-                bg_filter, bg_args, combined_wav, persistent_png, segments, total, master_path,
+                bg_filter, bg_args, combined_wav, persistent_png, shown, total, master_path,
                 req.fadeMs / 1000.0, req.archivalProfile,
                 overlay_scale=(out_w, out_h) if ss > 1 else None,
                 register_proc=register,
@@ -533,6 +582,8 @@ def _run(job: Job) -> None:
             "quality": req.quality,
             "fadeMs": req.fadeMs,
             "leadTrimmed": lead_trimmed,
+            "phraseAyahs": phrase_ayahs,  # ayat shown a few words at a time
+            "firstTextEnd": round(shown[0].end, 3),
             "warnings": warnings,
             "audioMetrics": audio_metrics,
             "videoCodec": v.get("codec_name"),

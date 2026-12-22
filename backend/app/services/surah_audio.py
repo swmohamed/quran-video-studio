@@ -71,6 +71,11 @@ def _timings_cache_path(provider: str, pid: int, surah: int) -> Path:
     return d / f"{provider}{pid}_{surah:03d}.json"
 
 
+def _word_list(segments: list) -> list[list[int]]:
+    """[[word number, start ms, end ms]]; entries the source left incomplete are skipped."""
+    return [[int(s[0]), int(float(s[1])), int(float(s[2]))] for s in segments if len(s) >= 3]
+
+
 def _fetch_qdc(pid: int, surah: int) -> dict[str, Any]:
     try:
         r = requests.get(QDC_ENDPOINT.format(pid=pid, surah=surah), timeout=30)
@@ -96,6 +101,7 @@ def _fetch_qdc(pid: int, surah: int) -> dict[str, Any]:
         words = v.get("segments") or []
         if words:
             entry["word_from_ms"] = int(float(words[0][1]))
+            entry["words"] = _word_list(words)
         timings.append(entry)
     timings.sort(key=lambda t: t["ayah"])
     return {"audio_url": af["audio_url"], "duration_ms": int(af["duration"]), "timings": timings}
@@ -125,6 +131,7 @@ def _fetch_qul(pid: int, surah: int) -> dict[str, Any]:
         words = seg.get("segments") or []
         if words:
             entry["word_from_ms"] = int(words[0][1])
+            entry["words"] = _word_list(words)
         timings.append(entry)
     timings.sort(key=lambda t: t["ayah"])
     if len(timings) < 2:
@@ -273,21 +280,54 @@ def _fetch_everyayah(rec: dict, surah: int) -> dict[str, Any]:
 
 
 _FETCHERS = {"qdc": _fetch_qdc, "qul": _fetch_qul, "mp3quran": _fetch_mp3quran}
+WORD_PROVIDERS = ("qdc", "qul")
 
 
-def fetch_timings(provider: str, pid: int, surah: int, rec: dict | None = None) -> dict[str, Any]:
-    """{audio_url, duration_ms, timings: [{ayah, from_ms, to_ms}]} for the recording."""
+def _save_timings(cache_file: Path, info: dict) -> None:
+    try:
+        cache_file.write_text(json.dumps({k: v for k, v in info.items() if k != "_pid"}), encoding="utf-8")
+    except OSError:
+        pass
+
+
+def _lacks_words(provider: str, info: dict) -> bool:
+    """True for timings saved before word timestamps were kept, where the source has them."""
+    return provider in WORD_PROVIDERS and not any("words" in t for t in info["timings"])
+
+
+def fetch_timings(provider: str, pid: int, surah: int, rec: dict | None = None,
+                  need_words: bool = False) -> dict[str, Any]:
+    """{audio_url, duration_ms, timings: [{ayah, from_ms, to_ms}]} for the recording.
+
+    qdc and qul also give each ayah "words": [[word number, start ms, end ms]].
+    need_words fetches again when the saved copy is older than that; if the source
+    cannot be reached the saved copy is used as it is.
+    """
     key = (provider, surah)
-    if key in _mem_cache and _mem_cache[key].get("_pid") == pid:
-        return _mem_cache[key]
-
     cache_file = _timings_cache_path(provider, pid, surah)
-    if cache_file.exists():
+    saved = None
+    if key in _mem_cache and _mem_cache[key].get("_pid") == pid:
+        saved = _mem_cache[key]
+    elif cache_file.exists():
         info = json.loads(cache_file.read_text(encoding="utf-8"))
         if info.get("timings"):
             info["_pid"] = pid
-            _mem_cache[key] = info
-            return info
+            saved = _mem_cache[key] = info
+    if saved is not None:
+        if not (need_words and _lacks_words(provider, saved)):
+            return saved
+        try:
+            info = _FETCHERS[provider](pid, surah)
+        except Exception:  # noqa: BLE001 - the ayah timestamps in hand still work
+            return saved
+        # The new word times describe the source's current file. If that is no longer the
+        # recording these timings came from, keep what we have rather than mix the two.
+        if info["audio_url"] != saved.get("audio_url"):
+            return saved
+        _save_timings(cache_file, info)
+        info["_pid"] = pid
+        _mem_cache[key] = info
+        return info
 
     if provider == "everyayah":
         if rec is None:
@@ -295,10 +335,7 @@ def fetch_timings(provider: str, pid: int, surah: int, rec: dict | None = None) 
         info = _fetch_everyayah(rec, surah)
     else:
         info = _FETCHERS[provider](pid, surah)
-    try:
-        cache_file.write_text(json.dumps(info), encoding="utf-8")
-    except OSError:
-        pass
+    _save_timings(cache_file, info)
     info["_pid"] = pid
     _mem_cache[key] = info
     return info
@@ -310,13 +347,14 @@ def surah_path(reciter_id: str, surah: int) -> Path:
 
 def ensure_surah(
     reciter_id: str, provider_cfg: tuple[str, int], surah: int, rec: dict | None = None,
+    need_words: bool = False,
 ) -> tuple[Path, dict]:
     """Download the continuous surah file if missing. Returns (path, info)."""
     provider, pid = provider_cfg
     if rec is None and provider == "everyayah":
         from app.services.reciters import get_reciter
         rec = get_reciter(reciter_id)
-    info = fetch_timings(provider, pid, surah, rec)
+    info = fetch_timings(provider, pid, surah, rec, need_words)
     dest = surah_path(reciter_id, surah)
     if dest.exists() and dest.stat().st_size > 50_000:
         return dest, info
