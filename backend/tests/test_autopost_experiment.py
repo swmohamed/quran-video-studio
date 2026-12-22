@@ -68,21 +68,16 @@ def test_night_background_falls_back_when_nothing_found(monkeypatch):
     assert run.night_background(30, {**run.DEFAULTS, "nightQueries": []}, []) is None
 
 
-def test_night_caption_and_plain_names(monkeypatch):
+def test_bracket_caption_and_plain_names(monkeypatch):
     assert run.plain("الفُرۡقَانِ") == "الفرقان"
     assert run.plain("ياسر الدوسري").replace(" ", "_") == "ياسر_الدوسري"
-    import json
-    cfg = json.loads(Path("../.github/autopost.json").read_text(encoding="utf-8"))
-    night = run.variant_config({**run.DEFAULTS, **cfg, "style": {**run.DEFAULTS["style"], **cfg["style"]}},
-                               next(v for v in cfg["experiment"]["variants"] if v["name"] == "night"))
+    cfg = {**run.DEFAULTS, "caption": "﴿ {opening} ﴾[ {surahPlain}: {ayahs}]\n#قران #{reciterTag}"}
     names = {"surahAr": "الفُرۡقَانِ", "surahEn": "Al-Furqaan", "reciter": "Yasser", "reciterAr": "ياسر الدوسري",
              "surahPlain": "الفرقان", "reciterTag": "ياسر_الدوسري"}
     monkeypatch.setattr(run, "opening", lambda *a, **k: "وَكَانَ ٱللَّهُ غَفُورٗا رَّحِيمٗا")
-    cap = run.build_caption(night, names, 25, 70, 70)
-    assert cap == ("﴿ وَكَانَ اللَّهُ غَفُورٗا رَّحِيمٗا ﴾[ الفرقان: 70]\n"
-                   "#قران #ياسر_الدوسري #quran_alkarim #قران_كريم #islamic_video")
-    assert "[ الفرقان: 70-72]" in run.build_caption(night, names, 25, 70, 72)
-    assert night["platform"] == "tiktok-landscape" and night["translation"] == "none" and night["introFadeMs"] == 1500 and night["introBlackMs"] == 1000
+    cap = run.build_caption(cfg, names, 25, 70, 70)
+    assert cap == "﴿ وَكَانَ اللَّهُ غَفُورٗا رَّحِيمٗا ﴾[ الفرقان: 70]\n#قران #ياسر_الدوسري"
+    assert "[ الفرقان: 70-72]" in run.build_caption(cfg, names, 25, 70, 72)
 
 
 def test_text_style_placement():
@@ -154,14 +149,6 @@ def test_single_variant_every_post_and_tagged():
         v = run.pick_variant(state, cfg)
         assert v["name"] == "night" and v["background"] == "night" and v["experiment"] == "look-1"
         state["history"].append({"experiment": "look-1", "variant": v["name"]})
-
-
-def test_live_config_posts_night_only():
-    import json
-    from pathlib import Path
-    cfg = json.loads((Path(__file__).resolve().parents[2] / ".github" / "autopost.json").read_text(encoding="utf-8"))
-    names = [v["name"] for v in cfg["experiment"]["variants"]]
-    assert names == ["night"]
 
 
 def test_intro_holds_black_before_fade():

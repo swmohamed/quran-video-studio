@@ -14,6 +14,8 @@ class Segment:
     start: float = 0.0
     end: float = 0.0
     card_path: Path | None = field(default=None)
+    text: str | None = None      # a phrase of the ayah; None = the whole ayah
+    ends_ayah: bool = True       # False = more of this ayah follows, so no ayah marker yet
 
 
 def build_timeline(items: list[tuple[int, int, Path, float]]) -> list[Segment]:

@@ -215,6 +215,28 @@ Each run:
    `"trimLeadSilence": true` (the default) cuts any quiet before the reciter's
    first word, so the voice starts with it. Set it to `false` to keep the
    recording's head as is.
+   **The look in use** is the `experiment` variant in `.github/autopost.json`
+   (its `config` overrides the settings here). `look-2` / `words` does this:
+   - `"phraseText": true` shows each ayah a few words at a time, in step with the
+     reciter, from the recording's own word timestamps (Quran Foundation / QUL).
+     Text is cut at the mushaf's pause signs first and never inside a phrase like
+     لا إله إلا هو. Nothing is guessed: reciters without word timestamps (ayyub,
+     qatami, shuraim, jaber, banna), or an ayah whose timestamps don't match its
+     words, keep the whole ayah on screen. Such a video is recorded as
+     `words-whole` (or `words-tall-whole`), so the stats compare it apart. Needs `"translation": "none"`.
+   - `"background": "night"` uses one calm night clip from `nightQueries` for the
+     whole video. Titles with people, cars, neon, Christmas and the like are left
+     out, and 4K comes first. `"clipCandidates": 3` downloads three, measures how sharp,
+     clean and dark each is, keeps the best, and skips a fade from black at its start.
+   - `introBlackMs` / `introFadeMs` are 0: picture and verse from the first frame.
+     The cover sent to TikTok is a moment with the first words on screen.
+   - `style.glow` is a soft shadow in place of the outline; `style.arabicWeight` (400-700).
+
+   Posts take turns between `words-tall` (vertical, full screen) and `words` (wide),
+   and both posts of a turn search the same `nightQueries` entry. The vertical text
+   sits above TikTok's caption and inside its buttons (`style.textWidthPct`). It uses
+   only clips that are vertical already and at least 1080x1920; when none is good
+   enough, that post uses its `"fallback"` variant and is recorded as `words`.
 4. **Approval or auto** — `"mode": "approval"` sends the video to your Telegram
    with the surah, ayat and reciter plus **Post / Skip** buttons, and posts only
    after you press Post. `"mode": "auto"` (the setting in `.github/autopost.json`)
@@ -227,7 +249,9 @@ Each run:
    surah, ayat and reciter (`caption` template). In the template, `{opening}` is
    the verse's own first words (the first ayah, cut at a pause sign within
    `openingMaxWords`, 12), and `{comment}` is one line from `commentPrompts`
-   (e.g. "اكتب في التعليقات: سبحان الله"), a different one each post.
+   (e.g. "اكتب في التعليقات: سبحان الله"), a different one each post. `{about}` is
+   the passage's title with the surah and ayah numbers, and `{surahTag}` /
+   `{reciterTag}` are hashtag forms (`سورة_الفرقان`).
 
 ### Setup
 

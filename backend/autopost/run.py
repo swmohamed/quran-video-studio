@@ -11,14 +11,16 @@ import json
 import logging
 import os
 import time
+import unicodedata
 from pathlib import Path
 
 from app.core.config import DATA_DIR, OUTPUT_DIR, PLATFORM_PRESETS, ROOT, rel_to_root
 from app.models.schemas import BackgroundClip, BackgroundSettings, RenderRequest, TextSettings
-from app.renderer import jobs
+from app.renderer import jobs, phrases
+from app.services.backgrounds import resolve_background
 from app.services import ayah_visuals, quran as qsvc, reciters as recsvc, stock as stocksvc
 from app.api.routes import preview_duration
-from autopost import passages as passlib, telegram, tiktok, zernio
+from autopost import footage, passages as passlib, telegram, tiktok, zernio
 
 CONFIG_FILE = Path(os.environ.get("AUTOPOST_CONFIG") or DATA_DIR / "autopost.json")
 STATE_FILE = DATA_DIR / "autopost_state.json"
@@ -60,7 +62,8 @@ DEFAULTS: dict = {
     # comparing it with the posts of a variant that was dropped.
     # A variant can set "background": "night" (dark night street footage, see nightQueries)
     # and "config": {...}, any of the settings here for that variant's videos only
-    # ("style" is merged key by key). Example:
+    # ("style" is merged key by key). "fallback": the name of the variant to use, and to
+    # record, when no clip is good enough for this one. Example:
     # {"id": "look-1", "variants": [{"name": "current"},
     #   {"name": "night", "background": "night",
     #    "config": {"platform": "tiktok-landscape", "translation": "none", "introFadeMs": 1000}}]}
@@ -69,6 +72,13 @@ DEFAULTS: dict = {
     "nightQueries": ["snowy city street at night", "walking city street at night",
                      "rainy street at night", "quiet street night lights", "snow falling street night",
                      "night city walk"],
+    # How many of the found clips to download and compare (sharpness, grain, brightness, whether
+    # it opens on black) before choosing one. 1 = take the first from its listing alone.
+    "clipCandidates": 1,
+    # Show each ayah a few words at a time in step with the reciter (needs "translation": "none"
+    # and a reciter with official word timestamps; others keep whole ayat on screen).
+    "phraseText": False,
+    "fadeMs": 280,               # how long one verse text takes to give way to the next
     # Open on a black screen and fade the picture in over this many ms (0 = off).
     "introFadeMs": 0,
     # Hold the black screen this many ms before that fade starts (0 = fade at once).
@@ -237,48 +247,102 @@ def build_background(surah: int, a0: int, a1: int, durs: list[tuple[int, float]]
     return bg, keys, credits
 
 
-def _pick_night(items: list[dict], need: float, min_size: list, used: set[str]) -> dict | None:
-    """The best unused wide clip: big enough first, then long enough to cover the video."""
-    mw, mh = (sorted(int(x) for x in min_size)[::-1] + [0, 0])[:2] if min_size else (0, 0)
+def _rank_night(items: list[dict], need: float, min_size: list, used: set[str], tall: bool = False) -> list[dict]:
+    """Unused clips in the video's own shape, best first: big enough only (when any is), then
+    nothing unsuitable in its title, long enough to cover the video, well above the output
+    size (4K shrinks to a cleaner, sharper picture), then the closest length."""
+    mw, mh = (sorted((int(x) for x in min_size), reverse=not tall) + [0, 0])[:2] if min_size else (0, 0)
+    size = lambda i: (int(i.get("width") or 0), int(i.get("height") or 0))  # noqa: E731
     fresh = [i for i in items if f"{i['provider']}:{i['id']}" not in used
-             and int(i.get("width") or 0) > int(i.get("height") or 0)]
-    if not fresh:
-        return None
-    big = [i for i in fresh if int(i["width"]) >= mw and int(i["height"]) >= mh] or fresh
-    return max(big, key=lambda i: (float(i.get("duration") or 0) >= need, -abs(float(i.get("duration") or 0) - need)))
+             and (size(i)[0] < size(i)[1] if tall else size(i)[0] > size(i)[1])]
+    big = [i for i in fresh if size(i)[0] >= mw and size(i)[1] >= mh] or fresh
+    dur = lambda i: float(i.get("duration") or 0)  # noqa: E731
+    return sorted(big, key=lambda i: (footage.unsuitable(i), dur(i) < need,
+                                      size(i)[0] * size(i)[1] < 1.7 * mw * mh, abs(dur(i) - need)))
+
+
+def _pick_night(items: list[dict], need: float, min_size: list, used: set[str]) -> dict | None:
+    """The best unused wide clip, going by its listing alone."""
+    return next(iter(_rank_night(items, need, min_size, used)), None)
+
+
+def _best_clip(items: list[dict], total: float, cfg: dict) -> tuple[dict, dict, dict] | None:
+    """Download the first few clips, look at the actual pictures and keep the best one.
+    (item, library entry, measurements); measurements is {} when none could be read."""
+    preset = PLATFORM_PRESETS[cfg["platform"]]
+    pct = float(cfg["style"].get("textPositionPct", 52))
+    best = None
+    for item in items[:max(1, int(cfg.get("clipCandidates") or 1))]:
+        try:
+            entry = stocksvc.download(item["provider"], item["id"], item["url"], "video", item.get("name"))
+        except Exception as exc:  # one bad file must not cost the post
+            log.info("Clip %s:%s not downloaded: %s", item["provider"], item["id"], exc)
+            continue
+        look = None
+        if int(cfg.get("clipCandidates") or 1) > 1:
+            look = footage.measure(resolve_background(entry["id"]), total, preset["width"], preset["height"], pct)
+            log.info("Clip %s:%s %sx%s: %s", item["provider"], item["id"], item.get("width"), item.get("height"), look)
+        if best is None or (look or {}).get("score", -9) > (best[2] or {}).get("score", -9):
+            best = (item, entry, look or {})
+    return best
 
 
 def night_background(total: float, cfg: dict, used: list[str]) -> tuple[BackgroundSettings, list[str], list[str]] | None:
-    """One wide night-street stock clip for the whole video (the look of the big Quran
-    accounts). The query turns over every post. None if no clip was found."""
+    """One stock clip of a calm night scene for the whole video, in the video's own shape.
+    The query turns over every post. None if no clip was found."""
     queries = [q for q in cfg.get("nightQueries") or [] if q]
     if not queries:
         return None
     seen = set(used)
-    start = len(used)
+    start = int(cfg.get("nightTurn", len(used)))
+    tall = PLATFORM_PRESETS[cfg["platform"]]["orientation"] == "portrait"
+    floor = cfg.get("minClipSize") or []
+    spare = None  # a clip that measured badly, used only if no query gives a better one
+    tries = 0
     for n in range(len(queries)):
         q = queries[(start + n) % len(queries)]
+        ranked: list[dict] = []
         for provider in ("pexels", "pixabay"):
             try:
-                items = stocksvc.search(provider, q, "landscape", "video", audio_duration=total)
+                items = stocksvc.search(provider, q, "portrait" if tall else "landscape", "video", audio_duration=total)
             except Exception as exc:  # no key for this provider / network
                 log.info("Night clip search %s %r: %s", provider, q, exc)
                 continue
-            item = _pick_night(items, total, cfg.get("minClipSize") or [], seen)
-            if not item:
-                continue
-            entry = stocksvc.download(item["provider"], item["id"], item["url"], "video", item.get("name"))
-            src = float(entry.get("duration") or 0)
-            clip = BackgroundClip(id="night", sourceId=entry["id"], trimStart=0,
-                                  trimEnd=round(min(src, total + 0.5), 2) if src else 0)
-            log.info("Night clip %s:%s %sx%s %ss (%r)", item["provider"], item["id"],
-                     item.get("width"), item.get("height"), item.get("duration"), q)
-            st = cfg["style"]
-            bg = BackgroundSettings(id=_fallback_id(cfg["fallbackBackground"]), clips=[clip], crossfade=True,
-                                    darkOverlay=int(st["darkOverlay"]), brightness=int(st["brightness"]),
-                                    blur=int(st.get("blur", 0)), denoise=int(st.get("denoise", 0)),
-                            sharpen=int(st.get("sharpen", 0)))
-            return bg, [f"{item['provider']}:{item['id']}"], [f"{item['provider'].capitalize()} / {item.get('author') or 'unknown'}"]
+            ranked = [i for i in _rank_night(items, total, floor, seen, tall) if not footage.unsuitable(i)]
+            if tall and len(floor) == 2:  # never a small clip enlarged to fill the whole screen
+                ranked = [i for i in ranked if int(i["width"]) >= min(floor) and int(i["height"]) >= max(floor)]
+            if ranked:
+                break
+        found = _best_clip(ranked, total, cfg) if ranked else None
+        if found and float(found[2].get("score", 1)) < 0:  # nearly black, blurry or full of grain
+            tries += 1
+            if spare is None or found[2]["score"] > spare[0][2]["score"]:
+                spare = (found, q)
+            found = None
+        if not found and tries < 3 and n + 1 < len(queries):
+            continue
+        if not found:
+            if spare is None or tall:  # vertical: the caller has a wide look to fall back on
+                return None
+            found, q = spare
+        item, entry, look = found
+        src = float(entry.get("duration") or 0)
+        skip = float(look.get("start") or 0)
+        if src and src - skip < min(total, src):  # not if it would leave the clip short of the voice
+            skip = max(0.0, min(skip, src - total))
+        clip = BackgroundClip(id="night", sourceId=entry["id"], trimStart=round(skip, 2),
+                              trimEnd=round(min(src, skip + total + 0.5), 2) if src else 0)
+        log.info("Night clip %s:%s %sx%s %ss from %.1fs (%r)", item["provider"], item["id"],
+                 item.get("width"), item.get("height"), item.get("duration"), skip, q)
+        st = cfg["style"]
+        # Shrinking a 4K clip already averages its grain away, so it needs half the clean-up.
+        denoise = int(st.get("denoise", 0))
+        if int(item.get("width") or 0) >= 1.7 * PLATFORM_PRESETS[cfg["platform"]]["width"]:
+            denoise = (denoise + 1) // 2
+        bg = BackgroundSettings(id=_fallback_id(cfg["fallbackBackground"]), clips=[clip], crossfade=True,
+                                darkOverlay=int(st["darkOverlay"]), brightness=int(st["brightness"]),
+                                blur=int(st.get("blur", 0)), denoise=denoise, sharpen=int(st.get("sharpen", 0)))
+        return bg, [f"{item['provider']}:{item['id']}"], [f"{item['provider'].capitalize()} / {item.get('author') or 'unknown'}"]
     return None
 
 
@@ -290,7 +354,9 @@ def pick_variant(state: dict, cfg: dict) -> dict | None:
         return None
     done = sum(1 for h in state.get("history", [])
                if h.get("experiment") == exp["id"] and h.get("status") != "SKIPPED")
-    return {**variants[done % len(variants)], "experiment": exp["id"]}
+    # "turn" goes up once every variant has posted, so the posts being compared use the same
+    # kind of footage (see nightQueries).
+    return {**variants[done % len(variants)], "experiment": exp["id"], "turn": done // len(variants)}
 
 
 def variant_config(cfg: dict, variant: dict | None) -> dict:
@@ -333,16 +399,21 @@ def text_style(cfg: dict) -> TextSettings:
     # height), arabicOffsetY = a further nudge (% of the height); header = surah name on top.
     if "textPositionPct" in st:
         ts.card.positionPct = int(st["textPositionPct"])
+    if "textWidthPct" in st:  # 50-96 % of the width; narrower keeps clear of TikTok's buttons
+        ts.card.widthPct = int(st["textWidthPct"])
     if "arabicOffsetY" in st:
         ts.arabic.offsetY = float(st["arabicOffsetY"])
     if "header" in st:
         ts.header.show = bool(st["header"])
+    if "arabicWeight" in st:  # 400-700
+        ts.arabic.weight = int(st["arabicWeight"])
+    ts.glow = bool(st.get("glow", False))  # soft shadow instead of the outline
     if "arabicColor" in st:
         ts.arabic.color = st["arabicColor"]
     return ts
 
 
-def render(req: RenderRequest, timeout_min: float = 45) -> tuple[Path, Path | None]:
+def render(req: RenderRequest, timeout_min: float = 45) -> tuple[Path, Path | None, dict]:
     """Render and log progress every 30 s, so a long render never looks stuck in the log."""
     job = jobs.create_job(req)
     t0 = last = time.time()
@@ -360,7 +431,7 @@ def render(req: RenderRequest, timeout_min: float = 45) -> tuple[Path, Path | No
     if job.result.get("leadTrimmed"):
         log.info("Cut %.2fs of quiet before the first word.", job.result["leadTrimmed"])
     light = job.result.get("lightFilename")
-    return ROOT / job.result["path"], (OUTPUT_DIR / light if light else None)
+    return ROOT / job.result["path"], (OUTPUT_DIR / light if light else None), job.result
 
 
 def _key(job: dict) -> str:
@@ -438,7 +509,10 @@ def opening(surah: int, a0: int, a1: int, max_words: int = 12) -> str:
     stops = [n for n in pauses if 3 <= n <= max_words]
     if stops:
         return " ".join(words[:max(stops)])
-    return " ".join(words[:max_words]) + " …"
+    cut = max_words
+    while cut > 3 and phrases.misleading_cut(words, cut):  # never stop at لا إله
+        cut -= 1
+    return " ".join(words[:cut]) + " …"
 
 
 # Small Quranic signs (stop marks, small high/low letters like the low meem in مِيقَٰتًۭا)
@@ -458,12 +532,18 @@ def build_caption(cfg: dict, names: dict, surah: int, a0: int, a1: int, title: s
     tpl = cfg["caption"]
     prompts = [p for p in cfg.get("commentPrompts") or [] if p]
     first = caption_text(opening(surah, a0, a1, int(cfg.get("openingMaxWords", 12)))) if "{opening}" in tpl else ""
-    if title and "{title}" not in tpl:
-        first = f"{first}\n{title}" if "{opening}" in tpl else title
-        if "{opening}" not in tpl:
-            tpl = "{opening}\n" + tpl
-    caption = tpl.format(**names, surah=surah, fromAyah=a0, toAyah=a1, title=title, opening=first,
-                         ayahs=str(a0) if a0 == a1 else f"{a0}-{a1}",
+    if title and "{title}" not in tpl and "{about}" not in tpl:
+        # A line of its own under the verse's line, so a title never sits inside ﴿ ﴾.
+        lines = tpl.split("\n")
+        at = next((i + 1 for i, line in enumerate(lines) if "{opening}" in line), 0)
+        tpl = "\n".join([*lines[:at], "{title}", *lines[at:]])
+    ayahs = str(a0) if a0 == a1 else f"{a0}-{a1}"
+    surah_name = names.get("surahPlain") or plain(names.get("surahAr", ""))
+    about = f"سورة {surah_name} {ayahs}"
+    if title and plain(title) not in (surah_name, f"سورة {surah_name}"):
+        about = f"{title} | {about}"
+    caption = tpl.format(**names, about=about, surah=surah, fromAyah=a0, toAyah=a1, title=title, opening=first,
+                         ayahs=ayahs,
                          comment=prompts[count % len(prompts)] if prompts else "",
                          credits=", ".join(dict.fromkeys(credits or [])))
     if a0 == a1:
@@ -476,7 +556,10 @@ _MARKS = {chr(c) for c in [*range(0x064B, 0x0660), 0x0670, *range(0x06D6, 0x06EE
 
 
 def plain(text: str) -> str:
-    return "".join(ch for ch in text if ch not in _MARKS).strip()
+    """A name as people type it in a search: no harakat, آ kept whole, ٱ as ا."""
+    text = unicodedata.normalize("NFC", text).replace("\u0671", "ا").replace("\u0640", "")
+    out = "".join(ch for ch in text if ch not in _MARKS).strip()
+    return {"سبإ": "سبأ", "النبإ": "النبأ"}.get(out, out)
 
 
 def make_video(state: dict, cfg: dict) -> dict:
@@ -493,10 +576,20 @@ def make_video(state: dict, cfg: dict) -> dict:
     variant = pick_variant(state, cfg)
     if variant:
         log.info("Test %s: this video is variant %s.", variant["experiment"], variant["name"])
-    cfg = variant_config(cfg, variant)
+    base, cfg = cfg, variant_config(cfg, variant)
     found = None
     if variant and variant.get("background") == "night":
-        found = night_background(sum(d for _, d in durs), cfg, state["usedBackgrounds"])
+        total = sum(d for _, d in durs)
+        if len((base["experiment"] or {}).get("variants") or []) > 1:
+            cfg = {**cfg, "nightTurn": variant["turn"]}
+        found = night_background(total, cfg, state["usedBackgrounds"])
+        other = next((v for v in base["experiment"]["variants"] if v["name"] == variant.get("fallback")), None)
+        if not found and other:
+            log.warning("No clip good enough for %s; this video uses the %s look and is recorded as it.",
+                        variant["name"], other["name"])
+            variant = {**other, "experiment": variant["experiment"], "turn": variant["turn"]}
+            cfg = {**variant_config(base, variant), "nightTurn": variant["turn"]}
+            found = night_background(total, cfg, state["usedBackgrounds"])
         if not found:
             log.warning("No night clip found; using the usual matched clips for this video.")
     bg, keys, credits = found or build_background(surah, a0, a1, durs, cfg, state["usedBackgrounds"])
@@ -505,20 +598,30 @@ def make_video(state: dict, cfg: dict) -> dict:
                         resolution=cfg["resolution"], quality=cfg["quality"], background=bg,
                         withLight=cfg["mode"] == "approval", text=text_style(cfg),
                         trimLeadSilence=bool(cfg.get("trimLeadSilence", True)),
+                        phraseText=bool(cfg.get("phraseText")), fadeMs=int(cfg.get("fadeMs", 280)),
                         introFadeMs=int(cfg.get("introFadeMs", 0)),
                         introBlackMs=int(cfg.get("introBlackMs", 0)))
     t0 = time.time()
     log.info("Rendering the video; this usually takes several minutes.")
-    path, preview = render(req, float(cfg.get("renderTimeoutMinutes", 45)))
+    path, preview, facts = render(req, float(cfg.get("renderTimeoutMinutes", 45)))
     log.info("Rendered %s in %.0fs", path, time.time() - t0)
     meta = qsvc.get_surah(surah)
     names = {"surahAr": meta.get("arabicName", ""), "surahEn": meta.get("englishName", ""),
              "reciter": rec.get("name", rec["id"]), "reciterAr": rec.get("arabicName") or rec.get("name", rec["id"])}
     names["surahPlain"] = plain(names["surahAr"])
     names["reciterTag"] = plain(names["reciterAr"]).replace(" ", "_")
+    names["surahTag"] = "سورة_" + names["surahPlain"].replace(" ", "_")
     caption = build_caption(cfg, names, surah, a0, a1, (passage or {}).get("title", ""), credits,
                             len(state.get("history", [])))
-    job = {**names, "file": rel_to_root(path), "preview": rel_to_root(preview) if preview else None,
+    if cfg.get("phraseText"):
+        done, count = int(facts.get("phraseAyahs") or 0), a1 - a0 + 1
+        log.info("Text in step with the reciter: %s of %s ayat.", done, count)
+        if variant and done < count:
+            # Compared apart in the stats: this reciter's source has no word timestamps.
+            variant = {**variant, "name": f"{variant['name']}-whole"}
+    # The cover: a moment when the first words are fully on screen.
+    cover_ms = int(min(1000, float(facts.get("firstTextEnd") or 0) * 500)) + int(req.introFadeMs + req.introBlackMs)
+    job = {**names, "coverMs": cover_ms, "file": rel_to_root(path), "preview": rel_to_root(preview) if preview else None,
            "caption": caption,
            "surah": surah, "fromAyah": a0, "toAyah": a1, "reciter": rec["id"], "backgrounds": keys,
            "passage": passage["id"] if passage else None,
@@ -534,7 +637,7 @@ def _post(job: dict, cfg: dict) -> dict:
     """Publish one video; returns the history entry. Raises if it did not go out."""
     path = ROOT / job["file"]
     if cfg.get("poster", "zernio") == "zernio":
-        res = zernio.post_video(path, job["caption"], cfg["zernio"])
+        res = zernio.post_video(path, job["caption"], {**cfg["zernio"], "coverMs": job.get("coverMs")})
         log.info("Zernio post %s: %s %s", res["publishId"], res["status"], res["url"])
         wait = float(cfg["zernio"].get("linkWaitMinutes", 10)) * 60
         if not res["url"] and res["publishId"] and res["status"] != "ALREADY_POSTED" and wait > 0:

@@ -23,7 +23,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any, Callable
 
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
 from app.core.config import FONTS_DIR
 from app.models.schemas import TextSettings
@@ -130,7 +130,33 @@ def _header_ar_font(ts: TextSettings) -> str:
 
 
 def _outline_on(ts: TextSettings) -> bool:
-    return bool(getattr(ts, "outline", False))
+    return bool(getattr(ts, "outline", False)) and not getattr(ts, "glow", False)
+
+
+def _ar_weight(ts: TextSettings) -> int | None:
+    """None = the font file's own default, exactly as before the setting existed."""
+    w = int(getattr(ts.arabic, "weight", 400) or 400)
+    return w if w != 400 else None
+
+
+def text_glow(img: Image.Image, size: float) -> Image.Image:
+    """Soft dark shadow under everything drawn on img: a close one that holds the edges and a
+    wide faint one that calms the footage behind. Large type needs no hard outline."""
+    alpha = img.getchannel("A")
+    box = alpha.getbbox()
+    if not box:
+        return img
+    m = int(size * 0.6)
+    box = (max(0, box[0] - m), max(0, box[1] - m), min(img.width, box[2] + m), min(img.height, box[3] + m))
+    ink = alpha.crop(box)
+    near = ink.filter(ImageFilter.GaussianBlur(max(1.0, size * 0.03))).point(lambda p: min(190, int(p * 1.5)))
+    far = ink.filter(ImageFilter.GaussianBlur(max(2.0, size * 0.16))).point(lambda p: min(120, int(p * 0.9)))
+    shade = Image.new("RGBA", ink.size, (0, 0, 0, 0))
+    shade.putalpha(ImageChops.lighter(near, far))
+    out = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    out.paste(shade, box[:2])
+    out.alpha_composite(img)
+    return out
 
 
 def _spec_layout_h(spec, img: Image.Image) -> int:
@@ -321,10 +347,12 @@ def compute_layout(
     width: int,
     height: int,
     scale: float = 1.0,
+    wide: bool = False,
 ) -> Layout:
     """Worst-fit auto-size: one typography for all ayahs, card tall enough
     for the longest verse, position clamped below the header. Geometry and
-    type sizes follow the 1080×1920 design via `scale` (see composition_scale)."""
+    type sizes follow the 1080×1920 design via `scale` (see composition_scale).
+    wide = short phrases in large type: a landscape line may run further across."""
     card = ts.card
     ar = ts.arabic
     tr = ts.translation
@@ -333,7 +361,7 @@ def compute_layout(
     # capped so text lines keep a comfortable reading width.
     card_w = int(width * card.widthPct / 100)
     if width > height:  # landscape: cap card width against the short edge
-        card_w = min(card_w, int(height * 1.15))
+        card_w = min(card_w, int(height * (1.5 if wide else 1.15)))
     pad = int(card.padding * scale)
     inner_w = card_w - 2 * pad - 2 * int(round(INLINE_PAD * scale))
 
@@ -401,7 +429,7 @@ def _measure_height(
 ) -> float:
     # Arabic line count via aspect estimate: shaped width ≈ size * 0.52 per char
     # is unreliable for Arabic; use the real shaper (fast enough at layout time).
-    if ts.showAyahNumber:
+    if ts.showAyahNumber and ayah_rec.get("endsAyah", True):
         _fs, tail, gap = _marker_slot(ayah_rec.get("surah"), ayah_rec.get("ayah"), ar_size)
     else:
         tail = gap = 0.0
@@ -409,7 +437,7 @@ def _measure_height(
     ar_img = _block(
         ayah_rec["arabic"], fontsvc.font_path(ts.arabic.font, "arabic"), ar_size,
         ts.arabic.color, inner_w, ts.arabic.lineHeight, rtl=True,
-        tail_width=tail, tail_gap=gap, outline=_outline_on(ts), spec_out=specs,
+        tail_width=tail, tail_gap=gap, outline=_outline_on(ts), spec_out=specs, weight=_ar_weight(ts),
     )
     h = float(_spec_layout_h(specs[0] if specs else None, ar_img))
     if translation_text:
@@ -491,7 +519,7 @@ def render_ayah_overlay(
     inner_w = layout.card_w - 2 * pad - 2 * int(round(INLINE_PAD * scale))
 
     marker_size = 0.0
-    if ts.showAyahNumber:
+    if ts.showAyahNumber and ayah_rec.get("endsAyah", True):
         marker_size, tail, tgap = _marker_slot(
             ayah_rec.get("surah"), ayah_rec.get("ayah"), layout.ar_size,
         )
@@ -500,7 +528,8 @@ def render_ayah_overlay(
     specs: list = []
     a_img = _block(ayah_rec["arabic"], fontsvc.font_path(ts.arabic.font, "arabic"),
                    layout.ar_size, ts.arabic.color, inner_w, ts.arabic.lineHeight, rtl=True,
-                   tail_width=tail, tail_gap=tgap, spec_out=specs, outline=_outline_on(ts))
+                   tail_width=tail, tail_gap=tgap, spec_out=specs, outline=_outline_on(ts),
+                   weight=_ar_weight(ts))
     a_spec = specs[0] if specs else None
     t_img = None
     t_spec = None
@@ -542,7 +571,7 @@ def render_ayah_overlay(
                 y - _spec_crop_top(t_spec) + ty_off,
             ),
         )
-    return canvas
+    return text_glow(canvas, layout.ar_size) if getattr(ts, "glow", False) else canvas
 
 
 def layout_contract(layout: Layout, ts: TextSettings, width: int, height: int, scale: float) -> dict[str, Any]:
