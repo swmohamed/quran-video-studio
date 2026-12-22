@@ -62,7 +62,8 @@ DEFAULTS: dict = {
     # comparing it with the posts of a variant that was dropped.
     # A variant can set "background": "night" (dark night street footage, see nightQueries)
     # and "config": {...}, any of the settings here for that variant's videos only
-    # ("style" is merged key by key). Example:
+    # ("style" is merged key by key). "fallback": the name of the variant to use, and to
+    # record, when no clip is good enough for this one. Example:
     # {"id": "look-1", "variants": [{"name": "current"},
     #   {"name": "night", "background": "night",
     #    "config": {"platform": "tiktok-landscape", "translation": "none", "introFadeMs": 1000}}]}
@@ -293,8 +294,11 @@ def night_background(total: float, cfg: dict, used: list[str]) -> tuple[Backgrou
     if not queries:
         return None
     seen = set(used)
-    start = len(used)
+    start = int(cfg.get("nightTurn", len(used)))
     tall = PLATFORM_PRESETS[cfg["platform"]]["orientation"] == "portrait"
+    floor = cfg.get("minClipSize") or []
+    spare = None  # a clip that measured badly, used only if no query gives a better one
+    tries = 0
     for n in range(len(queries)):
         q = queries[(start + n) % len(queries)]
         ranked: list[dict] = []
@@ -304,12 +308,23 @@ def night_background(total: float, cfg: dict, used: list[str]) -> tuple[Backgrou
             except Exception as exc:  # no key for this provider / network
                 log.info("Night clip search %s %r: %s", provider, q, exc)
                 continue
-            ranked = _rank_night(items, total, cfg.get("minClipSize") or [], seen, tall)
+            ranked = [i for i in _rank_night(items, total, floor, seen, tall) if not footage.unsuitable(i)]
+            if tall and len(floor) == 2:  # never a small clip enlarged to fill the whole screen
+                ranked = [i for i in ranked if int(i["width"]) >= min(floor) and int(i["height"]) >= max(floor)]
             if ranked:
                 break
         found = _best_clip(ranked, total, cfg) if ranked else None
-        if not found:
+        if found and float(found[2].get("score", 1)) < 0:  # nearly black, blurry or full of grain
+            tries += 1
+            if spare is None or found[2]["score"] > spare[0][2]["score"]:
+                spare = (found, q)
+            found = None
+        if not found and tries < 3 and n + 1 < len(queries):
             continue
+        if not found:
+            if spare is None or tall:  # vertical: the caller has a wide look to fall back on
+                return None
+            found, q = spare
         item, entry, look = found
         src = float(entry.get("duration") or 0)
         skip = float(look.get("start") or 0)
@@ -339,7 +354,9 @@ def pick_variant(state: dict, cfg: dict) -> dict | None:
         return None
     done = sum(1 for h in state.get("history", [])
                if h.get("experiment") == exp["id"] and h.get("status") != "SKIPPED")
-    return {**variants[done % len(variants)], "experiment": exp["id"]}
+    # "turn" goes up once every variant has posted, so the posts being compared use the same
+    # kind of footage (see nightQueries).
+    return {**variants[done % len(variants)], "experiment": exp["id"], "turn": done // len(variants)}
 
 
 def variant_config(cfg: dict, variant: dict | None) -> dict:
@@ -382,6 +399,8 @@ def text_style(cfg: dict) -> TextSettings:
     # height), arabicOffsetY = a further nudge (% of the height); header = surah name on top.
     if "textPositionPct" in st:
         ts.card.positionPct = int(st["textPositionPct"])
+    if "textWidthPct" in st:  # 50-96 % of the width; narrower keeps clear of TikTok's buttons
+        ts.card.widthPct = int(st["textWidthPct"])
     if "arabicOffsetY" in st:
         ts.arabic.offsetY = float(st["arabicOffsetY"])
     if "header" in st:
@@ -557,10 +576,20 @@ def make_video(state: dict, cfg: dict) -> dict:
     variant = pick_variant(state, cfg)
     if variant:
         log.info("Test %s: this video is variant %s.", variant["experiment"], variant["name"])
-    cfg = variant_config(cfg, variant)
+    base, cfg = cfg, variant_config(cfg, variant)
     found = None
     if variant and variant.get("background") == "night":
-        found = night_background(sum(d for _, d in durs), cfg, state["usedBackgrounds"])
+        total = sum(d for _, d in durs)
+        if len((base["experiment"] or {}).get("variants") or []) > 1:
+            cfg = {**cfg, "nightTurn": variant["turn"]}
+        found = night_background(total, cfg, state["usedBackgrounds"])
+        other = next((v for v in base["experiment"]["variants"] if v["name"] == variant.get("fallback")), None)
+        if not found and other:
+            log.warning("No clip good enough for %s; this video uses the %s look and is recorded as it.",
+                        variant["name"], other["name"])
+            variant = {**other, "experiment": variant["experiment"], "turn": variant["turn"]}
+            cfg = {**variant_config(base, variant), "nightTurn": variant["turn"]}
+            found = night_background(total, cfg, state["usedBackgrounds"])
         if not found:
             log.warning("No night clip found; using the usual matched clips for this video.")
     bg, keys, credits = found or build_background(surah, a0, a1, durs, cfg, state["usedBackgrounds"])

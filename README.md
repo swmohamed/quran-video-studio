@@ -223,18 +223,20 @@ Each run:
      لا إله إلا هو. Nothing is guessed: reciters without word timestamps (ayyub,
      qatami, shuraim, jaber, banna), or an ayah whose timestamps don't match its
      words, keep the whole ayah on screen. Such a video is recorded as
-     `words-whole`, so the stats compare it apart. Needs `"translation": "none"`.
+     `words-whole` (or `words-tall-whole`), so the stats compare it apart. Needs `"translation": "none"`.
    - `"background": "night"` uses one calm night clip from `nightQueries` for the
-     whole video. Titles with people, cars, neon, Christmas and the like go last,
-     and 4K comes first. `"clipCandidates": 3` downloads three, measures how sharp,
+     whole video. Titles with people, cars, neon, Christmas and the like are left
+     out, and 4K comes first. `"clipCandidates": 3` downloads three, measures how sharp,
      clean and dark each is, keeps the best, and skips a fade from black at its start.
    - `introBlackMs` / `introFadeMs` are 0: picture and verse from the first frame.
      The cover sent to TikTok is a moment with the first words on screen.
    - `style.glow` is a soft shadow in place of the outline; `style.arabicWeight` (400-700).
 
-   To try full-screen vertical videos, add a second variant with the same `config`
-   but `"platform": "tiktok"`, `"minClipSize": [1080, 1920]` and
-   `"style": {"textPositionPct": 46, "arabicSize": 128, ...}`; posts then take turns.
+   Posts take turns between `words-tall` (vertical, full screen) and `words` (wide),
+   and both posts of a turn search the same `nightQueries` entry. The vertical text
+   sits above TikTok's caption and inside its buttons (`style.textWidthPct`). It uses
+   only clips that are vertical already and at least 1080x1920; when none is good
+   enough, that post uses its `"fallback"` variant and is recorded as `words`.
 4. **Approval or auto** — `"mode": "approval"` sends the video to your Telegram
    with the surah, ayat and reciter plus **Post / Skip** buttons, and posts only
    after you press Post. `"mode": "auto"` (the setting in `.github/autopost.json`)
