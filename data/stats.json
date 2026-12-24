@@ -1,14 +1,14 @@
 {
  "latest": {
   "date": "2026-12-24",
-  "taken_at": "2026-12-24T06:00:28+00:00",
+  "taken_at": "2026-12-24T12:58:16+00:00",
   "user": {
-   "display_name": "SwMohamed",
-   "follower_count": 41,
    "following_count": 7,
-   "likes_count": 7834,
+   "likes_count": 7877,
    "open_id": "-000u9Xk9jdraMfc1Jph-4qu4Q5v80LAkK2V",
-   "video_count": 91
+   "video_count": 91,
+   "display_name": "SwMohamed",
+   "follower_count": 41
   },
   "videos": [
    {
@@ -17,10 +17,10 @@
     "create_time": 1798085381,
     "duration": 17,
     "url": "https://www.tiktok.com/@swmohamed/video/7722717882454691124?utm_campaign=tt4d_open_api&utm_source=sbaw6mhw9jyr0dvbkm",
-    "view_count": 17,
-    "like_count": 12,
+    "view_count": 116,
+    "like_count": 53,
     "comment_count": 0,
-    "share_count": 0,
+    "share_count": 1,
     "experiment": "look-2",
     "variant": "words-tall"
    },
@@ -30,8 +30,8 @@
     "create_time": 1798056767,
     "duration": 25,
     "url": "https://www.tiktok.com/@swmohamed/video/7722594914743176456?utm_campaign=tt4d_open_api&utm_source=sbaw6mhw9jyr0dvbkm",
-    "view_count": 153,
-    "like_count": 85,
+    "view_count": 154,
+    "like_count": 87,
     "comment_count": 0,
     "share_count": 0,
     "experiment": "look-2",
@@ -56,7 +56,7 @@
     "create_time": 1797998994,
     "duration": 20,
     "url": "https://www.tiktok.com/@swmohamed/video/7722346861503188242?utm_campaign=tt4d_open_api&utm_source=sbaw6mhw9jyr0dvbkm",
-    "view_count": 134,
+    "view_count": 139,
     "like_count": 62,
     "comment_count": 2,
     "share_count": 1,
@@ -95,7 +95,7 @@
     "create_time": 1797912724,
     "duration": 32,
     "url": "https://www.tiktok.com/@swmohamed/video/7721976350139026709?utm_campaign=tt4d_open_api&utm_source=sbaw6mhw9jyr0dvbkm",
-    "view_count": 166,
+    "view_count": 168,
     "like_count": 56,
     "comment_count": 0,
     "share_count": 0,
@@ -108,10 +108,10 @@
     "create_time": 1797907585,
     "duration": 18,
     "url": "https://www.tiktok.com/@swmohamed/video/7721954283725360404?utm_campaign=tt4d_open_api&utm_source=sbaw6mhw9jyr0dvbkm",
-    "view_count": 152,
+    "view_count": 154,
     "like_count": 63,
     "comment_count": 1,
-    "share_count": 9,
+    "share_count": 11,
     "experiment": "look-2",
     "variant": "words"
    },
@@ -147,7 +147,7 @@
     "create_time": 1797826210,
     "duration": 27,
     "url": "https://www.tiktok.com/@swmohamed/video/7721604741972724993?utm_campaign=tt4d_open_api&utm_source=sbaw6mhw9jyr0dvbkm",
-    "view_count": 127,
+    "view_count": 128,
     "like_count": 51,
     "comment_count": 0,
     "share_count": 1,
@@ -303,7 +303,7 @@
     "create_time": 1797480754,
     "duration": 27,
     "url": "https://www.tiktok.com/@swmohamed/video/7720121021474360597?utm_campaign=tt4d_open_api&utm_source=sbaw6mhw9jyr0dvbkm",
-    "view_count": 125,
+    "view_count": 126,
     "like_count": 41,
     "comment_count": 0,
     "share_count": 1,
@@ -527,7 +527,7 @@
     "create_time": 1797052227,
     "duration": 42,
     "url": "https://www.tiktok.com/@swmohamed/video/7718280476686961927?utm_campaign=tt4d_open_api&utm_source=sbaw6mhw9jyr0dvbkm",
-    "view_count": 155,
+    "view_count": 156,
     "like_count": 45,
     "comment_count": 0,
     "share_count": 0
@@ -1089,7 +1089,7 @@
    "user": {
     "follower_count": 0,
     "following_count": 0,
-    "likes_count": 151,
+    "likes_count": 194,
     "video_count": 3
    },
    "videos": [
@@ -1097,17 +1097,17 @@
      "id": "7722717882454691124",
      "title": "﴿ قُلْ أَعُوذُ بِرَبِّ الْفَلَقِ ﴾ سورة الفلق 1-5 بصوت القارئ ماهر المعيقلي اكتب في التعليقات: لا إله إلا الله #سورة_الفلق #ماهر_المعيقلي #القران_الكريم #قران_كريم #quran",
      "new": true,
-     "view_count": 17,
-     "like_count": 12,
+     "view_count": 116,
+     "like_count": 53,
      "comment_count": 0,
-     "share_count": 0
+     "share_count": 1
     },
     {
      "id": "7722594914743176456",
      "title": "﴿ اللَّهُ الَّذِى خَلَقَ السَّمَٰوَٰتِ وَالْأَرْضَ وَمَا بَيْنَهُمَا فِى سِتَّةِ أَيَّامٍ … ﴾ سورة السجدة 4 بصوت القارئ محمد صديق المنشاوي اكتب في التعليقات: الحمد لله #سورة_السجدة #محمد_صديق_المنشاوي #القران_الكريم #قران_كريم #quran",
      "new": true,
-     "view_count": 153,
-     "like_count": 85,
+     "view_count": 154,
+     "like_count": 87,
      "comment_count": 0,
      "share_count": 0
     },
@@ -1123,7 +1123,7 @@
     {
      "id": "7722346861503188242",
      "title": "﴿ نَارُ اللَّهِ الْمُوقَدَةُ ﴾ سورة الهمزة 6-9 بصوت القارئ محمد صديق المنشاوي اكتب في التعليقات: اللهم اجعل القرآن ربيع قلوبنا #سورة_الهمزة #محمد_صديق_المنشاوي #القران_الكريم #قران_كريم #quran",
-     "view_count": 2,
+     "view_count": 7,
      "like_count": 0,
      "comment_count": 0,
      "share_count": 0
@@ -1147,7 +1147,7 @@
     {
      "id": "7721976350139026709",
      "title": "﴿ وَيَرْزُقْهُ مِنْ حَيْثُ لَا يَحْتَسِبُ ﴾ ومن يتق الله يجعل له مخرجا | سورة الطلاق 3 بصوت القارئ محمود خليل الحصري اكتب في التعليقات: لا إله إلا الله #سورة_الطلاق #محمود_خليل_الحصري #القران_الكريم #قران_كريم #quran",
-     "view_count": 19,
+     "view_count": 21,
      "like_count": 0,
      "comment_count": 0,
      "share_count": 0
@@ -1155,10 +1155,10 @@
     {
      "id": "7721954283725360404",
      "title": "﴿ سَبَّحَ لِلَّهِ مَا فِى السَّمَٰوَٰتِ وَالْأَرْضِ وَهُوَ الْعَزِيزُ الْحَكِيمُ ﴾ سورة الحديد 1 بصوت القارئ محمود خليل الحصري اكتب في التعليقات: الحمد لله #سورة_الحديد #محمود_خليل_الحصري #القران_الكريم #قران_كريم #quran",
-     "view_count": 1,
+     "view_count": 3,
      "like_count": 0,
      "comment_count": 0,
-     "share_count": 0
+     "share_count": 2
     },
     {
      "id": "7721952473392549140",
@@ -1179,7 +1179,7 @@
     {
      "id": "7721604741972724993",
      "title": "﴿ قُلْ يَٰعِبَادِىَ الَّذِينَ أَسْرَفُوا عَلَىٰٓ أَنفُسِهِمْ لَا تَقْنَطُوا مِن رَّحْمَةِ اللَّهِ لا تقنطوا من رحمة الله ﴾[ الزمر: 53] #قران #عبد_الباسط_عبد_الصمد #quran_alkarim #قران_كريم #islamic_video",
-     "view_count": 2,
+     "view_count": 3,
      "like_count": 0,
      "comment_count": 0,
      "share_count": 0
@@ -1209,6 +1209,14 @@
      "share_count": 0
     },
     {
+     "id": "7720121021474360597",
+     "title": "﴿ إِنَّ فِى خَلْقِ السَّمَٰوَٰتِ وَالْأَرْضِ وَاخْتِلَٰفِ الَّيْلِ وَالنَّهَارِ لَءَايَٰتٍ لِّأُولِى الْأَلْبَٰبِ إن في خلق السماوات والأرض ﴾[ ال عمران: 190-191] #قران #سعود_الشريم #quran_alkarim #قران_كريم #islamic_video",
+     "view_count": 1,
+     "like_count": 0,
+     "comment_count": 0,
+     "share_count": 0
+    },
+    {
      "id": "7719579269369695508",
      "title": "﴿ إِذَا السَّمَآءُ انفَطَرَتْ ﴾[ الانفطار: 1-4] #قران #محمد_أيوب #quran_alkarim #قران_كريم #islamic_video",
      "view_count": 2,
@@ -1227,6 +1235,14 @@
     {
      "id": "7718900960680135957",
      "title": "يَقُولُونَ أَءِنَّا لَمَرْدُودُونَ فِى الْحَافِرَةِ سورة النَّازِعَاتِ (An-Naazi'aat) - الآيات 10-16 بصوت القارئ ماهر المعيقلي اكتب في التعليقات: أستغفر الله #quran #القرآن_الكريم #قرآن #تلاوة #islamic_video #fyp",
+     "view_count": 1,
+     "like_count": 0,
+     "comment_count": 0,
+     "share_count": 0
+    },
+    {
+     "id": "7718280476686961927",
+     "title": "سورة البَلَدِ (Al-Balad) - الآيات 16-20 بصوت القارئ محمد صديق المنشاوي #quran #القرآن_الكريم #قرآن #تلاوة",
      "view_count": 1,
      "like_count": 0,
      "comment_count": 0,
@@ -1263,16 +1279,16 @@
     "words-tall": {
      "videos": 4,
      "mature": 2,
-     "medianViews": 146.5,
-     "meanViews": 146.5,
-     "likesPer100Views": 34.1
+     "medianViews": 147.5,
+     "meanViews": 147.5,
+     "likesPer100Views": 33.9
     },
     "words": {
      "videos": 4,
      "mature": 1,
-     "medianViews": 152,
-     "meanViews": 152.0,
-     "likesPer100Views": 41.4
+     "medianViews": 154,
+     "meanViews": 154.0,
+     "likesPer100Views": 40.9
     },
     "words-tall-whole": {
      "videos": 1,
@@ -1286,8 +1302,8 @@
     "night": {
      "videos": 23,
      "mature": 23,
-     "medianViews": 127,
-     "meanViews": 124.7,
+     "medianViews": 128,
+     "meanViews": 124.8,
      "likesPer100Views": 38.0
     },
     "current": {
@@ -11662,14 +11678,14 @@
   },
   {
    "date": "2026-12-24",
-   "taken_at": "2026-12-24T06:00:28+00:00",
+   "taken_at": "2026-12-24T12:58:16+00:00",
    "user": {
-    "display_name": "SwMohamed",
-    "follower_count": 41,
     "following_count": 7,
-    "likes_count": 7834,
+    "likes_count": 7877,
     "open_id": "-000u9Xk9jdraMfc1Jph-4qu4Q5v80LAkK2V",
-    "video_count": 91
+    "video_count": 91,
+    "display_name": "SwMohamed",
+    "follower_count": 41
    },
    "videos": [
     {
@@ -11678,10 +11694,10 @@
      "create_time": 1798085381,
      "duration": 17,
      "url": "https://www.tiktok.com/@swmohamed/video/7722717882454691124?utm_campaign=tt4d_open_api&utm_source=sbaw6mhw9jyr0dvbkm",
-     "view_count": 17,
-     "like_count": 12,
+     "view_count": 116,
+     "like_count": 53,
      "comment_count": 0,
-     "share_count": 0,
+     "share_count": 1,
      "experiment": "look-2",
      "variant": "words-tall"
     },
@@ -11691,8 +11707,8 @@
      "create_time": 1798056767,
      "duration": 25,
      "url": "https://www.tiktok.com/@swmohamed/video/7722594914743176456?utm_campaign=tt4d_open_api&utm_source=sbaw6mhw9jyr0dvbkm",
-     "view_count": 153,
-     "like_count": 85,
+     "view_count": 154,
+     "like_count": 87,
      "comment_count": 0,
      "share_count": 0,
      "experiment": "look-2",
@@ -11717,7 +11733,7 @@
      "create_time": 1797998994,
      "duration": 20,
      "url": "https://www.tiktok.com/@swmohamed/video/7722346861503188242?utm_campaign=tt4d_open_api&utm_source=sbaw6mhw9jyr0dvbkm",
-     "view_count": 134,
+     "view_count": 139,
      "like_count": 62,
      "comment_count": 2,
      "share_count": 1,
@@ -11756,7 +11772,7 @@
      "create_time": 1797912724,
      "duration": 32,
      "url": "https://www.tiktok.com/@swmohamed/video/7721976350139026709?utm_campaign=tt4d_open_api&utm_source=sbaw6mhw9jyr0dvbkm",
-     "view_count": 166,
+     "view_count": 168,
      "like_count": 56,
      "comment_count": 0,
      "share_count": 0,
@@ -11769,10 +11785,10 @@
      "create_time": 1797907585,
      "duration": 18,
      "url": "https://www.tiktok.com/@swmohamed/video/7721954283725360404?utm_campaign=tt4d_open_api&utm_source=sbaw6mhw9jyr0dvbkm",
-     "view_count": 152,
+     "view_count": 154,
      "like_count": 63,
      "comment_count": 1,
-     "share_count": 9,
+     "share_count": 11,
      "experiment": "look-2",
      "variant": "words"
     },
@@ -11808,7 +11824,7 @@
      "create_time": 1797826210,
      "duration": 27,
      "url": "https://www.tiktok.com/@swmohamed/video/7721604741972724993?utm_campaign=tt4d_open_api&utm_source=sbaw6mhw9jyr0dvbkm",
-     "view_count": 127,
+     "view_count": 128,
      "like_count": 51,
      "comment_count": 0,
      "share_count": 1,
@@ -11964,7 +11980,7 @@
      "create_time": 1797480754,
      "duration": 27,
      "url": "https://www.tiktok.com/@swmohamed/video/7720121021474360597?utm_campaign=tt4d_open_api&utm_source=sbaw6mhw9jyr0dvbkm",
-     "view_count": 125,
+     "view_count": 126,
      "like_count": 41,
      "comment_count": 0,
      "share_count": 1,
@@ -12188,7 +12204,7 @@
      "create_time": 1797052227,
      "duration": 42,
      "url": "https://www.tiktok.com/@swmohamed/video/7718280476686961927?utm_campaign=tt4d_open_api&utm_source=sbaw6mhw9jyr0dvbkm",
-     "view_count": 155,
+     "view_count": 156,
      "like_count": 45,
      "comment_count": 0,
      "share_count": 0
@@ -12747,7 +12763,7 @@
    "errors": []
   }
  ],
- "updated_at": "2026-12-24T06:00:28+00:00",
+ "updated_at": "2026-12-24T12:58:16+00:00",
  "error": null,
  "note": null
 }
