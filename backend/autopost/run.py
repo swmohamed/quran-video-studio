@@ -104,6 +104,9 @@ DEFAULTS: dict = {
     "zernio": {"privacy": "PUBLIC_TO_EVERYONE", "allowComment": True, "allowDuet": False,
                "allowStitch": False, "username": "",
                "linkWaitMinutes": 10},  # how long to wait for the TikTok link for the Telegram note
+    # A second TikTok account connected on zernio.com: every run also makes a video for it,
+    # from another passage. "" = off. Needs "mode": "auto" and "zernio": {"username"} set.
+    "secondUsername": "",
     "tiktok": {"mode": "direct", "privacy": "SELF_ONLY", "disableComment": False,
                "disableDuet": True, "disableStitch": True},
 }
@@ -117,8 +120,25 @@ def _load(path: Path, default: dict) -> dict:
         return dict(default)
 
 
+def _state_file(account: str = "") -> Path:
+    """Each account has its own state, so passages, looks and failed posts never mix;
+    stats.py reads only the main account's."""
+    return STATE_FILE.with_name(f"{STATE_FILE.stem}-{account}.json") if account else STATE_FILE
+
+
 def _save_state(state: dict) -> None:
-    STATE_FILE.write_text(json.dumps(state, indent=2, ensure_ascii=False), encoding="utf-8")
+    _state_file(state.get("account", "")).write_text(
+        json.dumps(state, indent=2, ensure_ascii=False), encoding="utf-8")
+
+
+def _posted_by(account: str) -> dict:
+    """What that account used lately, so the other one posts something else."""
+    try:
+        st = _load(_state_file(account), {})
+    except ValueError:
+        return {}
+    return {"passages": (st.get("passages") or {}).get("lastUsed") or {},
+            "backgrounds": (st.get("usedBackgrounds") or [])[-60:]}
 
 
 def reciter_for_today(cfg: dict) -> dict:
@@ -189,7 +209,8 @@ def _passages_file(cfg: dict) -> Path:
 
 def next_passage(state: dict, cfg: dict, reciter: str) -> tuple[dict, tuple[int, int, int, list[tuple[int, float]]]]:
     pst = state.setdefault("passages", {})
-    p = passlib.pick(passlib.load(_passages_file(cfg)), pst, dt.datetime.now(), cfg)
+    p = passlib.pick(passlib.load(_passages_file(cfg)), pst, dt.datetime.now(), cfg,
+                     others=(cfg.get("otherAccount") or {}).get("passages"))
     surah, count = int(p["surah"]), qsvc.get_surah(int(p["surah"]))["ayahCount"]
     end = min(count, int(p["to"]))
     # A passage cut short last time carries on from the ayah after the cut.
@@ -448,6 +469,11 @@ def _notify(text: str) -> None:
         log.warning("Telegram note not sent: %s", exc)
 
 
+def _account_line(cfg: dict) -> str:
+    """Which account a note is about; nothing while there is only one."""
+    return f"\nالحساب: @{cfg['accountName']}" if cfg.get("accountName") else ""
+
+
 def _approve(job: dict, state: dict, cfg: dict) -> str | None:
     """Approval mode: send once, then wait for Post / Skip. Returns 'post', 'skip' or None."""
     key = _key(job)
@@ -578,21 +604,22 @@ def make_video(state: dict, cfg: dict) -> dict:
         log.info("Test %s: this video is variant %s.", variant["experiment"], variant["name"])
     base, cfg = cfg, variant_config(cfg, variant)
     found = None
+    used = state["usedBackgrounds"] + ((cfg.get("otherAccount") or {}).get("backgrounds") or [])
     if variant and variant.get("background") == "night":
         total = sum(d for _, d in durs)
-        if len((base["experiment"] or {}).get("variants") or []) > 1:
-            cfg = {**cfg, "nightTurn": variant["turn"]}
-        found = night_background(total, cfg, state["usedBackgrounds"])
+        several = len((base["experiment"] or {}).get("variants") or []) > 1
+        cfg = {**cfg, "nightTurn": variant["turn"] if several else len(state["usedBackgrounds"])}
+        found = night_background(total, cfg, used)
         other = next((v for v in base["experiment"]["variants"] if v["name"] == variant.get("fallback")), None)
         if not found and other:
             log.warning("No clip good enough for %s; this video uses the %s look and is recorded as it.",
                         variant["name"], other["name"])
             variant = {**other, "experiment": variant["experiment"], "turn": variant["turn"]}
             cfg = {**variant_config(base, variant), "nightTurn": variant["turn"]}
-            found = night_background(total, cfg, state["usedBackgrounds"])
+            found = night_background(total, cfg, used)
         if not found:
             log.warning("No night clip found; using the usual matched clips for this video.")
-    bg, keys, credits = found or build_background(surah, a0, a1, durs, cfg, state["usedBackgrounds"])
+    bg, keys, credits = found or build_background(surah, a0, a1, durs, cfg, used)
     req = RenderRequest(surah=surah, fromAyah=a0, toAyah=a1, reciter=rec["id"],
                         translation=cfg["translation"], platform=cfg["platform"],
                         resolution=cfg["resolution"], quality=cfg["quality"], background=bg,
@@ -681,7 +708,7 @@ def handle(job: dict, state: dict, cfg: dict) -> str:
             if telegram.wait_decision(_key(job), state, 0) == "skip":
                 log.info("You skipped %s %s-%s on Telegram; not posting it.", job["surahEn"], job["fromAyah"], job["toAyah"])
                 _finish(state, job, {"status": "SKIPPED"}, cfg)
-                _notify(f"⏭ اتخطيت سورة {job['surahAr']} {job['fromAyah']}-{job['toAyah']}.")
+                _notify(f"⏭ اتخطيت سورة {job['surahAr']} {job['fromAyah']}-{job['toAyah']}." + _account_line(cfg))
                 return "done"
         except Exception as exc:
             log.warning("Could not check Telegram for a Skip (%s); posting.", exc)
@@ -690,14 +717,14 @@ def handle(job: dict, state: dict, cfg: dict) -> str:
     entry = _post(job, cfg)
     _finish(state, job, entry, cfg)
     what = f"سورة {job['surahAr']} {job['fromAyah']}-{job['toAyah']} بصوت {job.get('reciterAr', '')}"
-    if job.get("variant"):
+    if job.get("variant") and not state.get("account"):  # the test is on the main account only
         what += f" (شكل الاختبار: {job['variant']})"
     if entry.get("error"):  # accepted by Zernio, then refused by TikTok; not retried (it would duplicate)
-        _notify(f"⚠️ TikTok رفض {what}: {entry['error']}")
+        _notify(f"⚠️ TikTok رفض {what}: {entry['error']}" + _account_line(cfg))
     elif entry.get("url"):
-        _notify(f"✅ اتنشر على TikTok: {what}\n{entry['url']}")
+        _notify(f"✅ اتنشر على TikTok: {what}{_account_line(cfg)}\n{entry['url']}")
     else:
-        _notify(f"✅ اتبعت لـ TikTok: {what}\nلسه بيتجهز، هيظهر على حسابك خلال دقايق.")
+        _notify(f"✅ اتبعت لـ TikTok: {what}{_account_line(cfg)}\nلسه بيتجهز، هيظهر على حسابك خلال دقايق.")
     return "done"
 
 
@@ -710,8 +737,41 @@ def main(dry_run: bool = False, skip_pending: bool = False, post_pending: bool =
     cfg["tiktok"] = {**DEFAULTS["tiktok"], **cfg.get("tiktok", {})}
     cfg["style"] = {**DEFAULTS["style"], **cfg.get("style", {})}
     cfg["zernio"] = {**DEFAULTS["zernio"], **cfg.get("zernio", {})}
-    state = _load(STATE_FILE, {"cursor": cfg["start"], "pending": None, "history": [], "usedBackgrounds": []})
+    flags = {"dry_run": dry_run, "skip_pending": skip_pending, "post_pending": post_pending}
+    second = zernio.handle(cfg.get("secondUsername") or "")
+    if not second:
+        return _run_account(cfg, "", **flags)
+    first = zernio.handle(cfg["zernio"]["username"])
+    failed = _run_account({**cfg, "accountName": first, "otherAccount": _posted_by("second")}, "", **flags)
+    # Whatever happened above, the second account still gets its turn.
+    log.info("Second account: @%s", second)
+    mine = {**cfg, "accountName": second, "selection": "popular", "otherAccount": _posted_by(""),
+            "zernio": {**cfg["zernio"], "username": second}}
+    return _run_account(mine, "second", problem=_second_problem(cfg, first, second), **flags) or failed
+
+
+def _second_problem(cfg: dict, first: str, second: str) -> str:
+    """Why the second account can't post with these settings ("" = it can)."""
+    if not first or first == second:
+        return '"secondUsername" must differ from "zernio": {"username"}, the main account, and both must be set'
+    if cfg.get("poster", "zernio") != "zernio":
+        return 'the second account needs "poster": "zernio"'
+    if cfg["mode"] != "auto":  # two videos can't share one Telegram answer queue
+        return 'the second account needs "mode": "auto"'
+    return ""
+
+
+def _run_account(cfg: dict, account: str, dry_run: bool = False, skip_pending: bool = False,
+                 post_pending: bool = False, problem: str = "") -> int:
+    """One account's turn: post its waiting video, or make and post a new one. Never raises."""
+    state: dict = {}
     try:
+        if problem:
+            raise RuntimeError(problem)
+        state = _load(_state_file(account), {"cursor": cfg["start"], "pending": None, "history": [],
+                                             "usedBackgrounds": []})
+        if account:
+            state["account"] = account
         job = state.get("pending")
         if job and not (ROOT / job["file"]).exists():
             log.warning("Pending video file is gone; making it again.")
@@ -739,5 +799,5 @@ def main(dry_run: bool = False, skip_pending: bool = False, post_pending: bool =
         pending = state.get("pending") or {}
         retry = (" هحاول أنشره تاني في الـ run الجاية."
                  if pending.get("decision") == "post" or (pending and cfg.get("mode") != "approval") else "")
-        _notify(f"Autopost failed: {exc}{retry}")
+        _notify(f"Autopost failed: {exc}{retry}{_account_line(cfg)}")
         return 1

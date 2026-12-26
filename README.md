@@ -308,9 +308,20 @@ fails the next run tries again by itself; tick Skip to drop it instead.
 
 **Zernio:** make an account on zernio.com, connect TikTok there, create an API
 key and save it as the repository secret `ZERNIO_API_KEY`. The run finds your
-connected TikTok account by itself; if you connect more than one, add a
-Variable `ZERNIO_TIKTOK_ACCOUNT_ID`, or set `"zernio": {"username": "..."}`.
+only connected TikTok account by itself; if you connect more than one, set
+`"zernio": {"username": "..."}` to the one these videos go to (or, with no
+username set, add a Variable `ZERNIO_TIKTOK_ACCOUNT_ID`). A named account that
+isn't connected fails with a message; the video never goes to another one.
 Connecting TikTok lets Zernio post to that account.
+
+**A second TikTok account:** connect it on zernio.com too, and put its username in
+`"secondUsername"` in `.github/autopost.json`. Every run then
+makes a second video for it after the main one, with the same look but another
+passage and other clips. It keeps its own state (`autopost_state-second.json`):
+a failed post on one account neither stops nor repeats the other's, and the
+second account counts in neither the A/B test nor `data/stats.json`. Telegram
+notes name the account. It needs `"mode": "auto"` and `"poster": "zernio"`.
+Set `"secondUsername": ""` to turn it off.
 
 1. Create the TikTok app (step 1 of *Setup*). Nothing needs to be installed on your PC.
 2. In the repo: **Settings → Secrets and variables → Actions → New repository

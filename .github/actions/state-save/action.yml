@@ -26,16 +26,19 @@ runs:
     - shell: bash
       run: |
         rm -rf autopost-state && mkdir -p autopost-state/output
-        [ -f data/autopost_state.json ] && cp data/autopost_state.json autopost-state/
+        for f in data/autopost_state*.json; do  # one per TikTok account
+          [ -f "$f" ] && cp "$f" autopost-state/
+        done
         python3 - <<'PY'
-        import json, os, shutil
-        try:
-            job = json.load(open("data/autopost_state.json")).get("pending") or {}
-        except FileNotFoundError:
-            job = {}
-        for f in (job.get("file"), job.get("preview")):
-            if f and os.path.isfile(f):
-                shutil.copy(f, "autopost-state/output/")
+        import glob, json, os, shutil
+        for state in glob.glob("data/autopost_state*.json"):
+            try:
+                job = json.load(open(state)).get("pending") or {}
+            except ValueError:
+                continue
+            for f in (job.get("file"), job.get("preview")):
+                if f and os.path.isfile(f):
+                    shutil.copy(f, "autopost-state/output/")
         PY
         if [ -f data/tiktok_token.json ]; then
           openssl enc -aes-256-cbc -pbkdf2 -salt -pass env:STATE_KEY \
