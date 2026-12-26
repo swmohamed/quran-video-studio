@@ -12,7 +12,9 @@ runs:
       run: |
         test -n "$STATE_KEY" || { echo "Set the AUTOPOST_STATE_KEY secret"; exit 1; }
         mkdir -p autopost-state data output
-        [ -f autopost-state/autopost_state.json ] && cp autopost-state/autopost_state.json data/
+        for f in autopost-state/autopost_state*.json; do  # one per TikTok account
+          [ -f "$f" ] && cp "$f" data/
+        done
         [ -d autopost-state/output ] && cp -r autopost-state/output/. output/
         if [ -f autopost-state/tiktok_token.enc ]; then
           openssl enc -d -aes-256-cbc -pbkdf2 -pass env:STATE_KEY \

@@ -7,6 +7,7 @@ set the ZERNIO_API_KEY secret. Docs: https://docs.zernio.com/platforms/tiktok
 from __future__ import annotations
 
 import os
+import re
 import time
 from pathlib import Path
 
@@ -43,20 +44,35 @@ def _err(code: int, data: dict) -> str:
     return f"{code} {msg}"
 
 
+def handle(name: str) -> str:
+    """A TikTok username as typed or pasted (@name, or a link to the profile) -> name, in lower case."""
+    name = (name or "").strip()
+    if "/@" in name:
+        name = re.split(r"[/?#]", name.split("/@", 1)[1])[0]
+    return name.lstrip("@").strip().lower()
+
+
 def tiktok_account(username: str = "") -> dict:
-    """The connected TikTok account. ZERNIO_TIKTOK_ACCOUNT_ID wins; else the only (or named) one."""
+    """The connected TikTok account with this username, never another one in its place.
+    With no username: ZERNIO_TIKTOK_ACCOUNT_ID, else the only account connected."""
+    want = handle(username)
     fixed = os.environ.get("ZERNIO_TIKTOK_ACCOUNT_ID", "").strip()
-    if fixed:
+    if fixed and not want:
         return {"_id": fixed}
     code, data = _call("GET", "/accounts", params={"platform": "tiktok"})
     if code != 200:
         raise ZernioError(f"Listing accounts failed: {_err(code, data)}")
     accounts = [a for a in data.get("accounts", []) if a.get("platform", "tiktok") == "tiktok"]
-    if username:
-        accounts = [a for a in accounts if (a.get("username") or "").lstrip("@").lower()
-                    == username.lstrip("@").lower()] or accounts
     if not accounts:
         raise ZernioError("No TikTok account is connected on zernio.com.")
+    names = ", ".join(str(a.get("username")) for a in accounts)
+    if want:
+        accounts = [a for a in accounts if want in (handle(a.get("username")), handle(a.get("profileUrl")))]
+        if not accounts:
+            raise ZernioError(f"TikTok account @{want} is not connected on zernio.com (connected: {names}).")
+    elif len(accounts) > 1:
+        raise ZernioError(f"Several TikTok accounts are connected on zernio.com ({names}): "
+                          'set "zernio": {"username": "..."} in the autopost config.')
     acc = accounts[0]
     if acc.get("needsReconnection") or acc.get("isActive") is False:
         raise ZernioError(f"TikTok account {acc.get('username')} needs reconnecting on zernio.com.")

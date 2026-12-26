@@ -67,8 +67,10 @@ def active_rules(now: dt.datetime, cfg: dict) -> list[str]:
 
 
 def pick(passages: list[dict], st: dict, now: dt.datetime, cfg: dict,
-         rng: random.Random | None = None) -> dict:
-    """Choose the next passage and record it in st (the 'passages' part of the state)."""
+         rng: random.Random | None = None, others: dict[str, str] | None = None) -> dict:
+    """Choose the next passage and record it in st (the 'passages' part of the state).
+    others = {passage id: day} posted on the user's other account: those come last, and
+    a day rule (Ramadan has few passages) gives way to the usual ones within a week of it."""
     rng = rng or random.Random()
     gap = int(cfg.get("minRepeatDays", 30))
     quotas = {**RULE_DEFAULTS, **cfg.get("passageRules", {})}
@@ -82,17 +84,24 @@ def pick(passages: list[dict], st: dict, now: dt.datetime, cfg: dict,
         used = last.get(p["id"])
         return not used or (now.date() - dt.date.fromisoformat(used)).days >= gap
 
+    week_ago = (now.date() - dt.timedelta(days=7)).isoformat()
+
+    def taken(i: str) -> str:
+        """The day the other account posted it, if within minRepeatDays; else ""."""
+        day = (others or {}).get(i, "")
+        return day if day and (now.date() - dt.date.fromisoformat(day)).days < gap else ""
+
     chosen, rule = None, None
     cycle = [i for i in st.get("cycle", []) if i in by_id]
     for r in active_rules(now, cfg):
         if st["dayCount"].get(r, 0) >= int(quotas.get(r, 0)):
             continue
         pool = [p for p in passages if r in p.get("tags", []) or p.get("only") == r]
-        pool = [p for p in pool if fresh(p)]
+        pool = [p for p in pool if fresh(p) and taken(p["id"]) <= week_ago]
         if pool:
             # least recently used first; untouched ones in random order
             rng.shuffle(pool)
-            pool.sort(key=lambda p: last.get(p["id"], ""))
+            pool.sort(key=lambda p: (taken(p["id"]), last.get(p["id"], "")))
             chosen, rule = pool[0], r
             break
     if chosen is None:
@@ -103,7 +112,8 @@ def pick(passages: list[dict], st: dict, now: dt.datetime, cfg: dict,
             rng.shuffle(cycle)
             # anything used recently goes to the back of the new round
             cycle.sort(key=lambda i: not fresh(by_id[i]))
-        nxt = next((i for i in cycle if fresh(by_id[i])), cycle[0])
+        ready = [i for i in cycle if fresh(by_id[i])]
+        nxt = min(ready, key=taken) if ready else cycle[0]  # the first one, unless the other account has it
         chosen = by_id[nxt]
     if rule:
         st["dayCount"][rule] = st["dayCount"].get(rule, 0) + 1

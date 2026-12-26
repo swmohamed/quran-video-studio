@@ -30,7 +30,7 @@ jobs:
     # Main only: a run from another branch would replace main's saved state and TikTok token.
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 120      # one video per account, each up to an hour at worst (usually under 15 minutes)
     env:
       TZ: Africa/Cairo          # daily reciter switches at Cairo midnight
       AUTOPOST_CONFIG: ${{ github.workspace }}/.github/autopost.json
@@ -39,7 +39,7 @@ jobs:
       TIKTOK_REFRESH_TOKEN: ${{ secrets.TIKTOK_REFRESH_TOKEN }}
       SECRETS_TOKEN: ${{ secrets.SECRETS_TOKEN }}             # lets state-save keep the TikTok login in that secret
       ZERNIO_API_KEY: ${{ secrets.ZERNIO_API_KEY }}
-      ZERNIO_TIKTOK_ACCOUNT_ID: ${{ vars.ZERNIO_TIKTOK_ACCOUNT_ID }}   # optional; found automatically
+      ZERNIO_TIKTOK_ACCOUNT_ID: ${{ vars.ZERNIO_TIKTOK_ACCOUNT_ID }}   # only used when autopost.json names no zernio username
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
       TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
       PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
